@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>KwiKhand - RECEIPT | ASAX CLOUD</title>
+<link rel="preconnect" href="https://script.google.com">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles/index.css">
+<meta name="theme-color" content="#059669">
+</head>
+<body class="text-white font-sans">
+<div class="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
+  <div class="absolute inset-0 bg-grid"></div>
+  <div id="ambientOrb1" class="orb orb-a"></div>
+  <div id="ambientOrb2" class="orb orb-b"></div>
+</div>
+
+<main class="shell">
+  <section class="glass-card" id="mainCard">
+    <header class="hero">
+      <div class="logo-tile animate-float">
+        <img src="https://kwikhand.asax.co.ke/images/klogo.jpg" alt="Kwikhand" onerror="this.src='/images/klogo-fallback.svg'">
+      </div>
+      <p class="eyebrow">ASAX CLOUD &middot; Authentication</p>
+      <h1>ASAX <span class="grad-text">CLOUD</span></h1>
+      <div class="sys-pill"><span class="dot"></span> KwikHand <b>|</b> Receipt Sys</div>
+    </header>
+
+    <div id="bioView" class="hidden flex-col gap-3 view-in">
+      <div class="user-chip">
+        <div class="avatar"><span id="bioInitials"></span></div>
+        <div class="min-w-0 flex-1 text-left">
+          <p class="mini-label">Welcome back</p>
+          <p class="uname" id="bioUsernameDisplay"></p>
+        </div>
+      </div>
+      <button id="scanBioBtn" type="button" class="btn-primary"><i class="fa-solid fa-fingerprint"></i><span>SCAN PASSKEY</span></button>
+      <button id="switchToPassBtn" type="button" class="link-btn"><i class="fa-solid fa-key"></i> Use password instead</button>
+    </div>
+
+    <form id="loginForm" class="space-y-3 block view-in" autocomplete="on">
+      <div id="profileChip" class="hidden user-chip justify-between">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="avatar sm"><span id="chipInitials"></span></div>
+          <div class="min-w-0 text-left">
+            <p class="mini-label">Welcome back</p>
+            <p class="uname" id="chipUsername"></p>
+          </div>
+        </div>
+        <button type="button" id="switchUserBtn" class="chip-btn">Switch</button>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="field" id="usernameWrapper">
+          <i class="fa-solid fa-user"></i>
+          <input type="text" id="usernameInput" required placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="field">
+          <i class="fa-solid fa-lock"></i>
+          <input type="password" id="passwordInput" required placeholder="Password" autocomplete="current-password">
+          <button type="button" id="togglePasswordBtn" class="eye" aria-label="Show password"><i class="fa-solid fa-eye" id="eyeIcon"></i></button>
+        </div>
+      </div>
+
+      <label class="check" for="enableBioCheck">
+        <input type="checkbox" id="enableBioCheck"><span class="box"><i class="fa-solid fa-check"></i></span>
+        <span>Remember &amp; enable passkey</span>
+      </label>
+
+      <button type="submit" class="btn-primary" id="authBtn"><span id="authBtnText" class="tracking-widest">AUTHENTICATE</span><i class="fa-solid fa-arrow-right"></i></button>
+    </form>
+
+    <div class="divider"><span>or</span></div>
+
+    <button type="button" id="asaxBtn" class="btn-asax">
+      <img src="https://accounts.asax.co.ke/asax-account.jpeg" alt="" onerror="this.style.display='none'">
+      <span>Sign in with ASAX ACCOUNT</span>
+    </button>
+
+    <div class="log-wrap">
+      <div class="log-head">
+        <span><i class="fa-solid fa-terminal"></i> Sys Log</span>
+        <span class="live"><i class="fa-solid fa-circle"></i> LIVE</span>
+      </div>
+      <div id="terminal" class="terminal terminal-scroll" role="log" aria-live="polite"></div>
+    </div>
+  </section>
+  <footer class="foot">Powered by <b>ASAX CLOUD</b></footer>
+</main>
+<script src="/scripts/index.js"></script>
+</body>
+</html>

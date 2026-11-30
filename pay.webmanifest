@@ -1,0 +1,19 @@
+{
+  "name": "ASAX PAY",
+  "short_name": "ASAX PAY",
+  "id": "./pay.html",
+  "start_url": "./pay.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0d10",
+  "theme_color": "#0c0d10",
+  "icons": [
+    {
+      "src": "asax-pay.jpeg",
+      "sizes": "any",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

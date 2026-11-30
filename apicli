@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# ASAX FINANCE API installer (macOS, Linux, WSL, Git Bash)  -  curl -fsSL https://finance.asax.co.ke/apicli | bash
+set -e
+BASE="https://finance.asax.co.ke"
+command -v node >/dev/null 2>&1 || { echo "Node.js 18+ is required: https://nodejs.org"; exit 1; }
+[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ] || { echo "Node 18+ required (found $(node -v))"; exit 1; }
+T="$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/asax-api.$$")"
+curl -fsSL -H 'Cache-Control: no-cache' "$BASE/asax-api.js?t=$(date +%s)" -o "$T"
+head -c 60 "$T" | grep -q 'node' || { rm -f "$T"; echo "Download was not a valid asax-api.js (is it uploaded at $BASE/asax-api.js ?)"; exit 1; }
+node "$T" install "$@"
+rm -f "$T"

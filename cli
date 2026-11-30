@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# ASAX FINANCE terminal installer  —  curl -fsSL https://finance.asax.co.ke/cli | bash
+set -e
+BASE="https://finance.asax.co.ke"
+command -v node >/dev/null 2>&1 || { echo "Node.js 18+ is required. Install it first: https://nodejs.org (or: sudo apt install nodejs)"; exit 1; }
+[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ] || { echo "Node 18+ required (found $(node -v))"; exit 1; }
+DEST="${ASAX_BIN:-$HOME/.local/bin}"; mkdir -p "$DEST"
+# cache-busting so you always get the file that is live right now, never a stale CDN/browser copy
+curl -fsSL -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$BASE/asax.js?t=$(date +%s)" -o "$DEST/asax.new"
+head -c 40 "$DEST/asax.new" | grep -q 'node' || { rm -f "$DEST/asax.new"; echo "Download was not a valid asax.js — check that asax.js is uploaded at $BASE/asax.js"; exit 1; }
+mv -f "$DEST/asax.new" "$DEST/asax"; chmod +x "$DEST/asax"
+case ":$PATH:" in *":$DEST:"*) ;; *) echo "Add to PATH:  echo 'export PATH=\"$DEST:\$PATH\"' >> ~/.bashrc && source ~/.bashrc";; esac
+rm -f "$HOME/.asax/update.json" 2>/dev/null || true   # clear the stale update-check cache
+hash -r 2>/dev/null || true
+echo "Installed: $("$DEST/asax" --version)"
+echo "Run:  asax        (interactive)   or   asax price BTC   or   asax version"

@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ASAX PAY</title>
+<meta name="theme-color" content="#0c0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ASAX PAY">
+<link rel="icon" type="image/jpeg" href="asax-pay.jpeg">
+<link rel="apple-touch-icon" href="asax-pay.jpeg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:#0c0d10;--surface:#14161b;--surface-2:#191b21;--rim:rgba(255,255,255,.09);--rim-hi:rgba(255,255,255,.16);
+  --text:#eceef2;--text-2:#a3a8b5;--text-3:#6c7280;--lumen:#f4f6fb;--danger:#ff8a8a;--ok:#9be6b4;--warn:#f5c542;
+  --grad:radial-gradient(120% 90% at 50% 120%,rgba(255,255,255,.075),transparent 62%),linear-gradient(180deg,#171920,#121318);
+  --ease:cubic-bezier(.15,.83,.66,1);--spring:cubic-bezier(.34,1.4,.5,1);
+  --shadow:0 1px 0 rgba(255,255,255,.05) inset,0 24px 60px -24px rgba(0,0,0,.8);
+  --sans:'Inter',-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{color-scheme:dark}
+body{background:var(--void);color:var(--text);font:400 15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden;letter-spacing:-.005em}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(60% 40% at 50% -10%,rgba(255,255,255,.07),transparent 70%),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/56px 56px,linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/56px 56px;mask-image:linear-gradient(#000,transparent 85%);-webkit-mask-image:linear-gradient(#000,transparent 85%);pointer-events:none;z-index:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-3)}
+.app{position:relative;z-index:1;max-width:520px;margin:0 auto;min-height:100vh;padding:calc(14px + env(safe-area-inset-top,0px)) 18px calc(104px + env(safe-area-inset-bottom,0px))}
+.hide{display:none!important}
+/* cards + controls */
+.card{background:var(--grad);border:1px solid var(--rim);border-radius:22px;box-shadow:var(--shadow);padding:18px}
+.card+.card,.card+.sec,.sec+.card{margin-top:14px}
+.sec{margin:22px 4px 10px;display:flex;justify-content:space-between;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 22px;border-radius:16px;font-weight:600;font-size:15px;transition:transform .2s var(--ease),opacity .2s;width:100%}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--lumen);color:#0c0d10;box-shadow:0 0 0 1px rgba(255,255,255,.4) inset,0 14px 34px -14px rgba(244,246,251,.5)}
+.btn.ghost{background:rgba(255,255,255,.05);border:1px solid var(--rim);color:var(--text)}
+.btn.danger{background:rgba(255,138,138,.1);border:1px solid rgba(255,138,138,.3);color:var(--danger)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.btn.sm{height:38px;font-size:13px;border-radius:12px;width:auto;padding:0 16px}
+.field{display:block;margin-bottom:14px}
+.field>span{display:block;margin-bottom:6px}
+.in{width:100%;height:50px;border-radius:14px;border:1px solid var(--rim);background:rgba(0,0,0,.35);padding:0 16px;outline:none;transition:border-color .2s,box-shadow .2s}
+textarea.in{height:84px;padding:12px 16px;resize:none}
+.in:focus{border-color:var(--rim-hi);box-shadow:0 0 0 4px rgba(255,255,255,.05)}
+select.in{appearance:none;-webkit-appearance:none}
+.amt{font-size:40px;font-weight:600;height:74px;text-align:center;letter-spacing:-.02em}
+.err{color:var(--danger);font-size:13px;margin:-6px 0 12px}
+.row{display:flex;align-items:center;gap:12px}
+.sp{flex:1}
+.muted{color:var(--text-2)}.dim{color:var(--text-3)}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font:600 10px var(--mono);letter-spacing:.1em;border:1px solid var(--rim-hi)}
+.pill.ok{color:var(--ok);border-color:rgba(155,230,180,.4);background:rgba(155,230,180,.08)}
+.pill.warn{color:var(--warn);border-color:rgba(245,197,66,.4);background:rgba(245,197,66,.08)}
+.pill.bad{color:var(--danger);border-color:rgba(255,138,138,.4);background:rgba(255,138,138,.08)}
+/* header */
+.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.logo{width:40px;height:40px;border-radius:12px;object-fit:cover;box-shadow:0 0 0 1px var(--rim-hi)}
+.iconbtn{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.05);border:1px solid var(--rim);position:relative}
+.iconbtn svg{width:19px;height:19px}
+.dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* balance */
+.bal{position:relative;overflow:hidden;padding:22px}
+.bal::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.07) 50%,transparent 60%) -150% 0/60% 100% no-repeat;animation:sheen 5s 1s ease-in-out infinite;pointer-events:none}
+@keyframes sheen{to{background-position:260% 0}}
+.bal .n{font-size:38px;font-weight:600;letter-spacing:-.03em;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.act{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 4px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--rim);font-size:12px;font-weight:500;color:var(--text-2);transition:transform .2s var(--ease)}
+.act:active{transform:scale(.95)}.act svg{color:var(--lumen)}
+/* list */
+.tx{display:flex;align-items:center;gap:13px;padding:13px 4px;border-top:1px solid rgba(255,255,255,.06);width:100%;text-align:left}
+.tx:first-child{border-top:0}
+.av{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid var(--rim);flex:none;font-weight:600;font-size:15px}
+.tx .t{font-weight:500;font-size:14px;line-height:1.3}.tx .s{font-size:12px;color:var(--text-3)}
+.tx .a{margin-left:auto;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.in-c{color:var(--ok)}.out-c{color:var(--text)}.fail-c{color:var(--danger);text-decoration:line-through}
+.empty{text-align:center;color:var(--text-3);padding:26px 10px;font-size:14px}
+/* nav */
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;width:calc(100% - 28px);max-width:492px;display:grid;grid-template-columns:repeat(5,1fr);padding:7px;border-radius:26px;background:rgba(10,11,14,.82);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid var(--rim-hi);box-shadow:0 24px 60px -12px #000}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0;border-radius:19px;color:var(--text-3);font-size:10.5px;font-weight:500;transition:all .25s var(--ease)}
+.nav button.on{color:#0c0d10;background:var(--lumen)}
+.nav button svg{width:21px;height:21px}
+.nav .scanb{color:var(--lumen)}
+/* segmented */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:16px;background:rgba(0,0,0,.4);border:1px solid var(--rim);margin-bottom:16px}
+.seg button{height:40px;border-radius:12px;font-size:13px;font-weight:600;color:var(--text-3)}
+.seg button.on{background:var(--lumen);color:#0c0d10}
+/* sheets */
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:200;display:flex;align-items:flex-end;justify-content:center;animation:fade .25s}
+.sheet{width:100%;max-width:520px;background:#111318;border:1px solid var(--rim-hi);border-bottom:0;border-radius:28px 28px 0 0;padding:14px 22px calc(26px + env(safe-area-inset-bottom,0px));animation:up .35s var(--spring);max-height:92vh;overflow:auto}
+.sheet .grab{width:42px;height:4px;border-radius:4px;background:var(--rim-hi);margin:0 auto 18px}
+@keyframes up{from{transform:translateY(60%);opacity:0}}@keyframes fade{from{opacity:0}}
+.dots{display:flex;gap:16px;justify-content:center;margin:20px 0 22px}
+.dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--text-3);transition:all .2s var(--spring)}
+.dots i.f{background:var(--lumen);border-color:var(--lumen);transform:scale(1.15);box-shadow:0 0 14px rgba(244,246,251,.5)}
+.dots.shake{animation:shake .4s}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:320px;margin:0 auto}
+.pad button{height:62px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid var(--rim);font-size:24px;font-weight:500;transition:transform .15s}
+.pad button:active{transform:scale(.92);background:rgba(255,255,255,.12)}
+.pad .e{background:none;border:0}
+/* receipt */
+.rcp{text-align:center}
+.tick{width:84px;height:84px;margin:6px auto 14px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(150deg,var(--ok),#3b7a52);box-shadow:0 0 50px -6px rgba(155,230,180,.6),inset 0 1px 0 rgba(255,255,255,.5);animation:pop .6s var(--spring)}
+.tick.bad{background:linear-gradient(150deg,var(--danger),#8a3a3a);box-shadow:0 0 50px -6px rgba(255,138,138,.5)}
+.tick svg{width:40px;height:40px;stroke:#06100a;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .5s .25s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes pop{from{transform:scale(.1) rotate(-50deg)}}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid rgba(255,255,255,.06);font-size:14px;text-align:left}
+.kv span:first-child{color:var(--text-3)}.kv span:last-child{text-align:right;word-break:break-word}
+/* till */
+.till{font:600 34px var(--mono);letter-spacing:.14em;text-align:center;margin:6px 0 2px}
+.qrbox{background:#fff;border-radius:22px;padding:14px;width:min(78vw,280px);margin:14px auto 6px;position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.2),0 30px 60px -20px rgba(0,0,0,.9)}
+.qrbox svg{display:block;width:100%;height:auto}
+.qrbox .lg{position:absolute;left:50%;top:50%;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:12px;border:4px solid #fff;object-fit:cover}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat>div{padding:14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--rim)}
+.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin-top:2px}
+.step{display:flex;gap:12px;align-items:flex-start;padding:8px 0}
+.step i{width:26px;height:26px;border-radius:50%;border:1px solid var(--rim-hi);display:grid;place-items:center;font:600 11px var(--mono);flex:none}
+.step.done i{background:var(--ok);color:#06100a;border-color:var(--ok)}
+.step.cur i{border-color:var(--warn);color:var(--warn);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(245,197,66,.12)}}
+/* scanner */
+.cam{position:relative;border-radius:24px;overflow:hidden;background:#000;aspect-ratio:1;border:1px solid var(--rim-hi)}
+.cam video{width:100%;height:100%;object-fit:cover}
+.cam .fr{position:absolute;inset:16%;border-radius:22px;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+.cam .ln{position:absolute;left:16%;right:16%;top:16%;height:2px;background:var(--ok);box-shadow:0 0 16px var(--ok);animation:scan 2.2s ease-in-out infinite alternate}
+@keyframes scan{to{top:84%}}
+/* login */
+.hero{text-align:center;padding:calc(34px + env(safe-area-inset-top,0px)) 0 22px}
+.hero img{width:84px;height:84px;border-radius:24px;box-shadow:0 0 0 1px var(--rim-hi),0 0 60px -10px rgba(244,246,251,.35);margin-bottom:18px}
+.hero h1{font-size:28px;letter-spacing:-.03em;font-weight:700}
+/* toast island */
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translate(-50%,-140%);z-index:500;background:#000;border:1px solid var(--rim-hi);border-radius:999px;padding:11px 20px;font-size:13.5px;font-weight:500;max-width:92vw;box-shadow:0 22px 50px -10px #000;transition:transform .5s var(--spring);display:flex;gap:10px;align-items:center}
+#toast.show{transform:translate(-50%,0)}#toast.ok::before,#toast.bad::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px var(--ok)}#toast.bad::before{background:var(--danger);box-shadow:0 0 12px var(--danger)}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:var(--lumen);animation:sp .8s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.fade{animation:fadein .35s var(--ease)}@keyframes fadein{from{opacity:0;transform:translateY(8px)}}
+.chips{display:flex;gap:8px;margin-bottom:6px;overflow:auto}
+.chips button{padding:8px 16px;border-radius:999px;border:1px solid var(--rim);font-size:13px;font-weight:500;color:var(--text-2);white-space:nowrap}
+.chips button.on{background:var(--lumen);color:#0c0d10;border-color:var(--lumen)}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div class="app" id="app"></div>
+<nav class="nav hide" id="nav"></nav>
+<div id="layer"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>
+/* ================= ASAX PAY ================= */
+const API = 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';   // same backend as ASAX FINANCE
+const ASAX_ACCOUNT_URL = 'https://accounts.asax.co.ke/';
+const LOGO = 'asax-pay.jpeg';
+const LS = window.localStorage;
+const S = { token: LS.getItem('asaxpay_token') || '', user: null, home: null, tab: 'home', hideBal: LS.getItem('asaxpay_hide') === '1', filter: 'all', payMode: 'person', sales: null, range: '30', from: '', to: '', hist: null, hload: false, hf: 'all', dn: 'out', hmore: 50, cfg: { b2cFee: 1, feePct: .5, feeCap: 200, min: 1, max: 250000, cats: [] } };
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const kes = n => 'KES ' + (Number(n) || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtTill = t => { t = String(t || ''); return t ? t.slice(0, 3) + ' ' + t.slice(3) : ''; };
+const fmtId = t => { t = String(t || ''); return t ? t.slice(0, 4) + ' ' + t.slice(4) : ''; };
+const when = t => new Date(Number(t)).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
+const ico = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  pay: '<path d="M4 12h13M13 6l6 6-6 6"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
+  act: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',
+  biz: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9M10 20v-5h4v5"/>',
+  me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  store: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9"/>',
+  send: '<path d="M7 17L17 7M9 7h8v8"/>',
+  recv: '<path d="M17 7L7 17M15 17H7V9"/>',
+  topup: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+  swap: '<path d="M7 7h12M16 4l3 3-3 3M17 17H5M8 14l-3 3 3 3"/>'
+};
+const svg = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24">${ico[n]}</svg>`;
+
+/* ---------- toast ---------- */
+let tT;
+function toast(msg, bad) { const t = $('#toast'); t.className = bad ? 'bad' : 'ok'; t.textContent = msg; requestAnimationFrame(() => t.classList.add('show')); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('show'), 3200); }
+
+/* ---------- api ---------- */
+async function api(action, params = {}, auth = true) {
+  const body = Object.assign({ action }, params); if (auth) body.token = S.token;
+  let j;
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    j = await r.json();
+  } catch (e) { throw Object.assign(new Error('No connection. Check your internet and try again.'), { code: 'NET' }); }
+  if (!j.ok) { const e = new Error(j.error || j.message || 'Something went wrong.'); e.code = j.code; e.data = j; if (j.code === 'AUTH' && auth) signOut(true); throw e; }
+  return j;
+}
+
+/* ---------- sheets ---------- */
+function sheet(html, opts = {}) {
+  closeSheet();
+  const v = document.createElement('div'); v.className = 'veil'; v.id = 'veil';
+  v.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  v.addEventListener('click', e => { if (e.target === v && !opts.sticky) { closeSheet(); opts.onClose && opts.onClose(); } });
+  $('#layer').appendChild(v); return v;
+}
+function closeSheet() { const v = $('#veil'); if (v) v.remove(); stopCam(); }
+
+function askPin(title, sub) {
+  return new Promise(res => {
+    let pin = '';
+    const v = sheet(`<div style="text-align:center"><div style="font-weight:600;font-size:18px">${esc(title)}</div><div class="muted" style="font-size:13px;margin-top:2px">${esc(sub || '')}</div>
+      <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="e" data-k="x" style="font-size:14px;color:var(--text-3)">Cancel</button><button data-k="0">0</button><button class="e" data-k="d">⌫</button></div></div>`, { sticky: true });
+    const paint = () => v.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('f', i < pin.length));
+    v.addEventListener('click', e => {
+      const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k;
+      if (k === 'x') { closeSheet(); return res(null); }
+      if (k === 'd') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+      paint(); if (navigator.vibrate) navigator.vibrate(8);
+      if (pin.length === 4) { const p = pin; setTimeout(() => { res(p); }, 120); }
+    });
+    window.__pinShake = () => { const d = $('#dots'); if (d) { d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake'); pin = ''; paint(); } };
+  });
+}
+
+function receipt({ ok = true, title, amount, rows = [], share }) {
+  const v = sheet(`<div class="rcp"><div class="tick ${ok ? '' : 'bad'}">${ok ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '<svg viewBox="0 0 24 24" style="stroke:#1a0707"><path d="M6 6l12 12M18 6L6 18"/></svg>'}</div>
+    <div style="font-size:18px;font-weight:600">${esc(title)}</div>${amount != null ? `<div style="font-size:34px;font-weight:600;margin:4px 0 12px;letter-spacing:-.02em">${kes(amount)}</div>` : ''}
+    <div style="margin:10px 0 18px">${rows.map(r => `<div class="kv"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
+    <div class="row">${share ? '<button class="btn ghost" id="rshare">Share</button>' : ''}<button class="btn pri" id="rdone">Done</button></div></div>`);
+  $('#rdone', v).onclick = closeSheet;
+  if (share) $('#rshare', v).onclick = () => { if (navigator.share) navigator.share({ title: 'ASAX PAY receipt', text: share }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(share); toast('Receipt copied'); } };
+}
+
+/* ---------- data ---------- */
+async function refresh(quiet) {
+  try {
+    const h = await api('payHome');
+    S.home = h; S.user = h.user; S.cfg = h.cfg || S.cfg;
+    if (h.merchant && h.merchant.status === 'APPROVED' && S.tab === 'business') loadSales();
+    const busy = S.tab === 'pay' || !!camStream || !!$('#apply') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+    if (!quiet || !busy) render(true);
+  } catch (e) { if (!quiet) toast(e.message, true); }
+}
+async function loadSales() { try { S.sales = await api('merchantSales'); if (S.tab === 'business') render(true); } catch (e) { } }
+function setKian(k) { if (k && S.home) { S.home.kian = k; } }
+
+/* ---------- auth ---------- */
+function signOut(silent) {
+  try { if (S.token && !silent) api('logout', { token: S.token }); } catch (e) { }
+  LS.removeItem('asaxpay_token'); S.token = ''; S.user = null; S.home = null; stopPoll(); closeSheet();
+  renderLogin(); if (silent) toast('Please sign in again', true);
+}
+function asaxSignIn() {
+  const back = location.href.split('#')[0].split('?')[0] + (DEEP && DEEP.to ? '?to=' + encodeURIComponent(DEEP.to) : DEEP ? '?till=' + encodeURIComponent(DEEP.till) + (DEEP.amt ? '&amt=' + encodeURIComponent(DEEP.amt) : '') + (DEEP.ref ? '&ref=' + encodeURIComponent(DEEP.ref) : '') : '');
+  location.href = ASAX_ACCOUNT_URL + '?service=finance&return=' + encodeURIComponent(back);
+}
+function renderLogin(msg) {
+  $('#nav').classList.add('hide');
+  $('#app').innerHTML = `<div class="fade"><div class="hero"><img src="${LOGO}" alt="ASAX PAY"><h1>ASAX PAY</h1><p class="muted" style="margin-top:4px">Pay anyone. Pay any business. Get paid.</p></div>
+    <div class="card" style="text-align:center"><p class="muted" style="font-size:14px;margin-bottom:16px">Use your ASAX ACCOUNT to open your wallet. No new password to remember.</p>
+    <div class="err ${msg ? '' : 'hide'}" id="lerr">${esc(msg || '')}</div>
+    <button type="button" onclick="asaxSignIn()" style="display:inline-flex;align-items:center;gap:12px;padding:11px 20px 11px 12px;border-radius:14px;background:#14161b;border:1px solid rgba(255,255,255,.18);color:#fff;font:600 14.5px -apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer">
+  <img src="https://accounts.asax.co.ke/asax-account.jpeg" alt="ASAX ACCOUNT" style="width:28px;height:28px;border-radius:9px;object-fit:cover;display:block">
+  Sign in with ASAX ACCOUNT</button>
+    <div class="dim" style="font-size:12px;margin-top:16px">New here? Signing in creates your wallet automatically.</div></div>
+    <p class="dim" style="text-align:center;font-size:12px;margin-top:18px">Secured by ASAX ACCOUNT and your payment PIN.<br>Powered by ASAX CLOUD</p></div>`;
+}
+async function setupPin() {
+  for (;;) {
+    const a = await askPin('Create your PIN', 'Choose 4 digits to authorise payments'); if (!a) return false;
+    const b = await askPin('Confirm your PIN', 'Enter the same 4 digits again'); if (!b) return false;
+    if (a !== b) { toast('The PINs did not match', true); continue; }
+    try { await api('payPin', { newPin: a }); closeSheet(); if (S.home) S.home.needsPin = false; toast('PIN created'); return true; } catch (e) { closeSheet(); toast(e.message, true); return false; }
+  }
+}
+function enter(r) {
+  S.token = r.token; S.user = r.user; LS.setItem('asaxpay_token', r.token);
+  $('#nav').classList.remove('hide'); S.tab = 'home';
+  $('#app').innerHTML = '<div style="text-align:center;padding-top:40vh"><span class="spin"></span></div>';
+  refresh().then(async () => { if (r.needsPin) await setupPin(); startPoll(); const d = takeDeep(); if (d) openDeep(d); });
+}
+let pollT;
+function startPoll() { stopPoll(); pollT = setInterval(() => { if (!document.hidden && !$('#veil') && S.token) refresh(true); }, 20000); }
+function stopPoll() { clearInterval(pollT); }
+
+/* ---------- deep link (QR opened with the phone camera: pay.html?till=...&amt=...) ---------- */
+let DEEP = null;
+(function () { const q = new URLSearchParams(location.search); if (q.get('till')) { DEEP = { till: q.get('till'), amt: q.get('amt') || '', ref: q.get('ref') || '' }; history.replaceState(null, '', location.pathname); } else if (q.get('to')) { DEEP = { to: q.get('to') }; history.replaceState(null, '', location.pathname); } })();
+function takeDeep() { const d = DEEP; DEEP = null; return d; }
+function openDeep(d) { S.tab = 'pay'; S.payMode = d.to ? 'person' : 'till'; S.prefill = d; render(); }
+
+/* ---------- shell ---------- */
+const TABS = [['home', 'Home', 'home'], ['pay', 'Pay', 'pay'], ['scan', 'Scan', 'scan'], ['business', 'Business', 'biz'], ['me', 'Me', 'me']];
+function render(keepScroll) {
+  if (!S.token) return renderLogin();
+  const nav = $('#nav'); nav.classList.remove('hide');
+  nav.innerHTML = TABS.map(t => `<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : (t[0] === 'scan' ? 'scanb' : '')}">${svg(t[2])}<span>${t[1]}</span></button>`).join('');
+  nav.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; if (t === 'scan') { S.tab = 'pay'; S.payMode = 'scan'; } else S.tab = t; if (t === 'business') loadSales(); render(); window.scrollTo(0, 0); };
+  const y = scrollY; const f = { home: vHome, pay: vPay, activity: vActivity, business: vBusiness, me: vMe }[S.tab] || vHome;
+  $('#app').innerHTML = f(); bind(); if (keepScroll) scrollTo(0, y);
+}
+function head(title) {
+  const un = S.home ? S.home.unread : 0;
+  return `<div class="top"><img class="logo" src="${LOGO}" alt=""><div><div style="font-weight:700;font-size:17px;letter-spacing:-.02em">${title}</div><div class="mono" style="font-size:10px">ASAX PAY</div></div><div class="sp"></div><button class="iconbtn" id="bell">${svg('bell')}${un ? '<i class="dot"></i>' : ''}</button></div>`;
+}
+function bind() {
+  const q = (s, f) => { const e = $(s); if (e) e.onclick = f; };
+  q('#bell', openNotifs); q('#myid', openReceive); q('#eye', () => { S.hideBal = !S.hideBal; LS.setItem('asaxpay_hide', S.hideBal ? '1' : '0'); render(true); });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go; if (g === 'topup') return openTopup(); if (g === 'fx') return openFx(); if (g === 'rcv') return openReceive(); if (g === 'mp') { S.tab = 'pay'; S.payMode = 'mpesa'; } else if (g === 'send') { S.tab = 'pay'; S.payMode = 'person'; } else if (g === 'till') { S.tab = 'pay'; S.payMode = 'till'; } else if (g === 'scan') { S.tab = 'pay'; S.payMode = 'scan'; } else S.tab = g; if (g === 'business') loadSales(); if (g === 'activity') loadHist(); render(); scrollTo(0, 0); });
+  document.querySelectorAll('[data-tx]').forEach(b => b.onclick = () => showTx(+b.dataset.tx, !!b.dataset.h));
+  document.querySelectorAll('[data-fq]').forEach(b => b.onclick = () => { const f = favs()[+b.dataset.fq]; if (!f) return; S.favGo = f; S.tab = 'pay'; S.payMode = f.ty; render(); scrollTo(0, 0); });
+  if (S.tab === 'pay') { bindPay(); bindFav(); } if (S.tab === 'business') bindBiz(); if (S.tab === 'activity') bindAct(); if (S.tab === 'me') bindMe();
+}
+function openNotifs() {
+  const n = (S.home && S.home.notifs) || [];
+  sheet(`<div style="font-weight:600;font-size:18px;margin-bottom:6px">Notifications</div>${n.length ? n.map(x => `<div class="tx"><div class="av">${x.ty === 'success' ? '✓' : x.ty === 'error' ? '!' : 'i'}</div><div><div class="t">${esc(x.t)}</div><div class="s">${esc(x.b)}</div><div class="s">${when(x.ts)}</div></div></div>`).join('') : '<div class="empty">You are all caught up.</div>'}`);
+  if (S.home && S.home.unread) { api('notifMark', { all: true }).then(() => { S.home.unread = 0; render(true); }).catch(() => { }); }
+}
+
+/* ---------- home ---------- */
+function txMeta(t) {
+  const ok = t.status === 'COMPLETED', inn = t.mode === 'in' || t.mode === 'deposit';
+  let title = inn ? (t.mode === 'deposit' ? 'Top up' : (t.m === 'award' ? t.name : 'From ' + t.name)) : (t.m === 'till' ? t.name : 'To ' + (t.name || 'recipient'));
+  if (t.mode === 'deposit' && t.m) title = 'Top up · ' + t.m.toUpperCase();
+  const sub = (t.m === 'till' ? (inn ? 'Till payment' : 'Business payment') : t.m === 'staff' ? 'ASAX transfer' : t.m === 'award' ? 'ASAX reward' : (t.m || 'Payment')) + ' · ' + when(t.d);
+  return { ok, inn, title, sub, ch: (title.replace(/^(To|From) /, '')[0] || '•').toUpperCase() };
+}
+function txRow(t, i, hs) {
+  const m = txMeta(t);
+  return `<button class="tx" data-tx="${i}"${hs ? ' data-h="1"' : ''}><div class="av">${esc(m.ch)}</div><div style="min-width:0"><div class="t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px">${esc(m.title)}</div><div class="s">${esc(m.sub)}${m.ok ? '' : ' · ' + esc(t.status.toLowerCase())}</div></div><div class="a ${!m.ok ? 'fail-c' : m.inn ? 'in-c' : 'out-c'}">${m.inn ? '+' : '−'}${(Number(t.amt) || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></button>`;
+}
+function vHome() {
+  const h = S.home, k = h ? h.kian : { bal: 0, tx: [] }, m = h && h.merchant, first = S.user ? String(S.user.name).split(' ')[0] : '';
+  const rec = k.tx.slice(0, 5).map((t, i) => txRow(t, i)).join('');
+  return `<div class="fade">${head('Hi ' + esc(first))}
+  <div class="card bal"><div class="row"><span class="mono">Kian account</span><div class="sp"></div><button id="eye" style="color:var(--text-2)">${svg('eye')}</button></div>
+  <div class="n">${S.hideBal ? 'KES ••••••' : kes(k.bal)}</div><div class="dim" style="font-size:12px">Available balance · instant</div>
+  ${S.user && S.user.payId ? `<button id="myid" class="pill" style="margin-top:12px;color:var(--text);cursor:pointer">PAY ID ${fmtId(S.user.payId)} · RECEIVE</button>` : ''}
+  <div class="actions"><button class="act" data-go="topup">${svg('topup')}Top up</button><button class="act" data-go="send">${svg('send')}Send</button><button class="act" data-go="mp">${svg('phone')}To M-Pesa</button><button class="act" data-go="till">${svg('store')}Pay till</button><button class="act" data-go="scan">${svg('scan')}Scan</button><button class="act" data-go="rcv">${svg('recv')}Receive</button><button class="act" data-go="activity">${svg('act')}Activity</button><button class="act" data-go="fx">${svg('swap')}Convert</button></div></div>
+  ${homeFavs()}${m && m.status === 'APPROVED' ? `<button class="card" data-go="business" style="width:100%;text-align:left;display:block"><div class="row"><div class="av">${svg('biz')}</div><div><div style="font-weight:600">${esc(m.biz)}</div><div class="mono" style="font-size:10px">Till ${fmtTill(m.till)}</div></div><div class="sp"></div><span class="pill ok">LIVE</span></div></button>` :
+      m && m.status === 'PENDING' ? `<button class="card" data-go="business" style="width:100%;text-align:left;display:block"><div class="row"><div class="av">${svg('biz')}</div><div><div style="font-weight:600">${esc(m.biz)}</div><div class="s dim" style="font-size:12px">Application under review</div></div><div class="sp"></div><span class="pill warn">PENDING</span></div></button>` :
+        `<button class="card" data-go="business" style="width:100%;text-align:left;display:block"><div class="row"><div class="av">${svg('biz')}</div><div><div style="font-weight:600">Accept payments with ASAX PAY Business</div><div class="muted" style="font-size:13px">Get a till number and QR code for your business.</div></div></div></button>`}
+  <div class="sec"><span class="mono">Recent activity</span><button class="muted" data-go="activity" style="font-size:13px">See all</button></div>
+  <div class="card" style="padding:8px 16px">${rec || '<div class="empty">No transactions yet.</div>'}</div></div>`;
+}
+
+/* ---------- activity (account overview) ---------- */
+const CATC = ['#f4f6fb', '#9be6b4', '#f5c542', '#8ab4ff', '#c9a7ff', '#ff8a8a'], isIn = t => t.mode === 'in' || t.mode === 'deposit';
+const dkey = t => new Date(t + 108e5).toISOString().slice(0, 10);   // Nairobi calendar day
+async function loadHist() {
+  const dm = d => new Date(d + 'T00:00:00+03:00').getTime(), today = dkey(Date.now());
+  let from, to = Date.now();
+  if (S.range === 'custom') { from = dm(S.from || today); to = dm(S.to || today) + 864e5 - 1; } else from = dm(dkey(Date.now() - (+S.range - 1) * 864e5));
+  S.hload = true; S.hmore = 50; if (S.tab === 'activity') render(true);
+  try { S.hist = await api('payHistory', { from, to }); } catch (e) { toast(e.message, true); }
+  S.hload = false; if (S.tab === 'activity') render(true);
+}
+function buckets(h) {
+  const m = {}; h.days.forEach(d => m[d.d] = d); const all = []; let t = new Date(dkey(h.from) + 'T00:00:00+03:00').getTime();
+  while (t <= h.to) { const k = dkey(t); all.push(m[k] || { d: k, i: 0, o: 0 }); t += 864e5; }
+  const sz = Math.max(1, Math.ceil(all.length / 40)), r = [];
+  for (let i = 0; i < all.length; i += sz) { const c = all.slice(i, i + sz); r.push({ d: c[0].d, i: c.reduce((a, x) => a + x.i, 0), o: c.reduce((a, x) => a + x.o, 0) }); }
+  return r;
+}
+function barsSvg(bk) {
+  const W = 340, H = 130, mx = Math.max(1, ...bk.map(d => Math.max(d.i, d.o))), bw = (W - 8) / bk.length, w = Math.max(1, (bw - Math.min(4, bw * .25)) / 2);
+  return `<svg viewBox="0 0 ${W} ${H + 18}" style="width:100%;display:block;margin-top:10px"><line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="rgba(255,255,255,.12)"/>${bk.map((d, k) => { const x = 4 + k * bw, a = d.i / mx * H, o = d.o / mx * H;
+    return `<g><rect x="${x}" y="${H - a}" width="${w}" height="${a}" rx="2" fill="#9be6b4"/><rect x="${x + w}" y="${H - o}" width="${w}" height="${o}" rx="2" fill="#eceef2" opacity=".85"/><title>${esc(d.d)} · in ${kes(d.i)} · out ${kes(d.o)}</title></g>`; }).join('')}<text x="4" y="${H + 14}" fill="#6c7280" font-size="9">${esc(bk[0].d)}</text><text x="${W - 4}" y="${H + 14}" fill="#6c7280" font-size="9" text-anchor="end">${esc(bk[bk.length - 1].d)}</text></svg>`;
+}
+function donutSvg(e, tot) {
+  if (e.length === 1) return `<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="45" fill="none" stroke="${CATC[0]}" stroke-width="18"/></svg>`;
+  let a = -Math.PI / 2; const P = (r, x) => (60 + r * Math.cos(x)).toFixed(2) + ' ' + (60 + r * Math.sin(x)).toFixed(2);
+  return `<svg viewBox="0 0 120 120">${e.map(([k, v], i) => { const b = a + v / tot * 2 * Math.PI, big = b - a > Math.PI ? 1 : 0, z = Math.max(a + .001, b - .03), d = `M${P(54, a)}A54 54 0 ${big} 1 ${P(54, z)}L${P(36, z)}A36 36 0 ${big} 0 ${P(36, a)}Z`; a = b; return `<path d="${d}" fill="${CATC[i % 6]}"><title>${esc(k)}: ${kes(v)}</title></path>`; }).join('')}</svg>`;
+}
+function vActivity() {
+  const h = S.hist, R = [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y'], ['custom', 'Custom']]; let body = '';
+  if (!h) body = `<div class="empty">${S.hload ? '<span class="spin"></span>' : 'Could not load activity.'}</div>`;
+  else {
+    const net = h.inn - h.out, bk = buckets(h), cats = S.dn === 'in' ? h.catIn : h.catOut, ce = Object.entries(cats).sort((a, b) => b[1] - a[1]), ct = ce.reduce((s, x) => s + x[1], 0);
+    const L = h.tx.map((t, i) => [t, i]).filter(([t]) => S.hf === 'all' || (S.hf === 'in') === isIn(t)); let last = '';
+    body = `<div class="stat" style="margin-bottom:14px"><div><span class="mono">Money in</span><b class="in-c">${kes(h.inn)}</b></div><div><span class="mono">Money out</span><b>${kes(h.out)}</b></div><div><span class="mono">Net flow</span><b class="${net >= 0 ? 'in-c' : ''}">${net < 0 ? '−' : ''}${kes(Math.abs(net))}</b></div><div><span class="mono">Transactions</span><b>${h.n}</b></div></div>
+    <div class="card"><div class="row"><span class="mono">Cash flow</span><div class="sp"></div><span class="dim" style="font-size:11px"><span style="color:var(--ok)">■</span> In &nbsp;■ Out</span></div>${barsSvg(bk)}</div>
+    <div class="card"><div class="row"><span class="mono">${S.dn === 'in' ? 'Where it comes from' : 'Where it goes'}</span><div class="sp"></div><div class="chips" style="margin:0">${[['out', 'Out'], ['in', 'In']].map(c => `<button data-dn="${c[0]}" class="${S.dn === c[0] ? 'on' : ''}" style="padding:5px 12px">${c[1]}</button>`).join('')}</div></div>
+    ${ct ? `<div class="row" style="gap:18px;margin-top:12px"><div style="width:120px;flex:none">${donutSvg(ce, ct)}</div><div style="flex:1;min-width:0">${ce.map(([k, v], i) => `<div class="row" style="font-size:13px;padding:3px 0"><i style="width:9px;height:9px;border-radius:3px;background:${CATC[i % 6]};flex:none"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><div class="sp"></div><span class="dim">${Math.round(v / ct * 100)}%</span></div>`).join('')}</div></div>` : '<div class="empty">Nothing in this period.</div>'}</div>
+    ${h.top.length ? `<div class="card"><span class="mono">Top recipients</span>${h.top.map(x => `<div style="margin-top:12px"><div class="row" style="font-size:13px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.n)}</span><div class="sp"></div><b>${kes(x.v)}</b></div><div style="height:5px;border-radius:5px;background:rgba(255,255,255,.07);margin-top:6px"><div style="height:100%;width:${Math.round(x.v / h.top[0].v * 100)}%;border-radius:5px;background:var(--lumen)"></div></div></div>`).join('')}</div>` : ''}
+    <div class="chips" style="margin-top:16px">${[['all', 'All'], ['in', 'Received'], ['out', 'Sent']].map(c => `<button data-f="${c[0]}" class="${S.hf === c[0] ? 'on' : ''}">${c[1]}</button>`).join('')}</div>
+    <div class="card" style="padding:8px 16px;margin-top:10px">${L.length ? L.slice(0, S.hmore).map(([t, i]) => { const d = new Date(t.d).toDateString(); const hd = d !== last ? `<div class="mono" style="padding:12px 0 2px;font-size:10px">${d === new Date().toDateString() ? 'Today' : esc(d)}</div>` : ''; last = d; return hd + txRow(t, i, 1); }).join('') + (L.length > S.hmore ? '<button class="btn ghost sm" id="more" style="margin:12px auto 6px;display:flex">Show more</button>' : '') : '<div class="empty">Nothing here.</div>'}</div>${h.n > h.tx.length ? `<div class="dim" style="font-size:12px;text-align:center;margin-top:8px">Showing the latest ${h.tx.length} of ${h.n}. Narrow the dates to see older ones.</div>` : ''}`;
+  }
+  return `<div class="fade">${head('Activity')}<div class="chips">${R.map(r => `<button data-r="${r[0]}" class="${S.range === r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}</div>
+  ${S.range === 'custom' ? `<div class="row" style="margin:10px 0 14px"><label style="flex:1"><span class="mono" style="font-size:10px">From</span><input type="date" class="in" id="df" value="${esc(S.from)}" max="${dkey(Date.now())}"></label><label style="flex:1"><span class="mono" style="font-size:10px">To</span><input type="date" class="in" id="dt" value="${esc(S.to)}" max="${dkey(Date.now())}"></label><button class="btn pri sm" id="dgo" style="margin-top:16px;flex:none">Go</button></div>` : '<div style="height:12px"></div>'}${S.hload && h ? '<div class="dim" style="font-size:12px;text-align:center;margin-bottom:8px">Updating…</div>' : ''}${body}</div>`;
+}
+function bindAct() {
+  document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { S.range = b.dataset.r; if (S.range === 'custom') { S.from = S.from || dkey(Date.now() - 30 * 864e5); S.to = S.to || dkey(Date.now()); render(true); } else loadHist(); });
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.hf = b.dataset.f; S.hmore = 50; render(true); });
+  document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { S.dn = b.dataset.dn; render(true); });
+  const g = $('#dgo'); if (g) g.onclick = () => { S.from = $('#df').value; S.to = $('#dt').value; if (!S.from || !S.to || S.from > S.to) return toast('Pick a valid date range', true); loadHist(); };
+  const m = $('#more'); if (m) m.onclick = () => { S.hmore += 50; render(true); };
+}
+function showTx(i, hs) {
+  const t = (hs ? S.hist.tx : S.home.kian.tx)[i]; if (!t) return; const m = txMeta(t);
+  receipt({ ok: m.ok, title: m.ok ? (m.inn ? 'Money received' : 'Payment sent') : 'Payment ' + t.status.toLowerCase(), amount: t.amt, rows: [[m.inn ? 'From' : 'To', t.name || '-'], ['Type', t.m === 'till' ? 'Business till' : t.m === 'staff' ? 'ASAX transfer' : (t.m || '-')], ['Reference', t.ref], ['Date', when(t.d)], ['Status', t.status]].concat(t.err ? [['Reason', t.err]] : []), share: `ASAX PAY ${m.inn ? 'received' : 'paid'} ${kes(t.amt)} ${m.inn ? 'from' : 'to'} ${t.name}. Ref ${t.ref}. ${when(t.d)}` });
+}
+
+/* ---------- pay ---------- */
+function luhnOk(t) { if (!/^\d{7}$/.test(t)) return false; let s = 0; const d = t.slice(0, 6).split('').reverse(); d.forEach((x, i) => { let n = +x; if (i % 2 === 0) { n *= 2; if (n > 9) n -= 9; } s += n; }); return (10 - s % 10) % 10 === +t[6]; }
+function parseQR(txt) {
+  txt = String(txt || '').trim();
+  try { const u = new URL(txt); if (u.searchParams.get('to')) return { to: u.searchParams.get('to') }; const t = u.searchParams.get('till'); if (t) return { till: t, amt: u.searchParams.get('amt') || '', ref: u.searchParams.get('ref') || '' }; } catch (e) { }
+  const m = txt.replace(/\s/g, '').match(/^\d{7}$/); if (m) return { till: m[0], amt: '', ref: '' };
+  const pid = txt.replace(/[\s-]/g, '').match(/^\d{8}$/); if (pid) return { to: pid[0] };
+  return null;
+}
+function vPay() {
+  const M = S.payMode, bal = S.home ? S.home.kian.bal : 0;
+  return `<div class="fade">${head('Pay')}<div class="seg">${[['person', 'Person'], ['mpesa', 'M-Pesa'], ['till', 'Business'], ['scan', 'Scan']].map(s => `<button data-m="${s[0]}" class="${M === s[0] ? 'on' : ''}">${s[1]}</button>`).join('')}</div>
+  <div class="card">${favBar(M)}${M === 'person' ? `
+    <label class="field"><span class="mono">Recipient Pay ID or email</span><input class="in" id="to" autocapitalize="none" spellcheck="false" placeholder="4821 7305  or  name@example.com"></label>
+    <button type="button" class="btn ghost sm" id="pickc" style="margin:0 0 12px">Choose from contacts</button><div id="toInfo" class="muted" style="font-size:13px;margin:-6px 0 12px;min-height:18px"></div>
+    <label class="field"><span class="mono">Amount (KES)</span><input class="in amt" id="amt" inputmode="decimal" placeholder="0.00"></label>
+    <label class="field"><span class="mono">Note (optional)</span><input class="in" id="note" maxlength="60" placeholder="What is it for?"></label>
+    <div class="dim" style="font-size:12px;margin-bottom:14px">Balance ${kes(bal)} · No fee between ASAX accounts</div><div class="err hide" id="perr"></div><button class="btn pri" id="gopay">Review payment</button>` :
+      M === 'mpesa' ? `
+    <label class="field"><span class="mono">M-Pesa number</span><input class="in" id="ph" inputmode="tel" placeholder="0712 345 678"></label>
+    <button type="button" class="btn ghost sm" id="pickc" style="margin:-4px 0 14px">Choose from contacts</button>
+    <label class="field"><span class="mono">Amount (KES)</span><input class="in amt" id="amt" inputmode="decimal" placeholder="0.00"></label>
+    <div class="dim" id="feeInfo" style="font-size:12px;min-height:16px;margin:-6px 0 6px"></div>
+    <div class="dim" style="font-size:12px;margin-bottom:14px">Balance ${kes(bal)} · Sent from your Kian account to any Safaricom line</div><div class="err hide" id="perr"></div><button class="btn pri" id="gopay">Review</button>` :
+      M === 'till' ? `
+    <label class="field"><span class="mono">Till number</span><input class="in" id="till" inputmode="numeric" maxlength="8" placeholder="7-digit till" style="font:600 22px var(--mono);letter-spacing:.14em;text-align:center"></label>
+    <div id="tillInfo" style="min-height:22px;margin:-6px 0 12px;font-size:14px;text-align:center"></div>
+    <label class="field"><span class="mono">Amount (KES)</span><input class="in amt" id="amt" inputmode="decimal" placeholder="0.00"></label>
+    <div class="dim" style="font-size:12px;margin-bottom:14px">Balance ${kes(bal)} · Business pays the fee, not you</div><div class="err hide" id="perr"></div><button class="btn pri" id="gopay" disabled>Pay business</button>` : `
+    <div class="cam"><video id="vid" playsinline muted></video><div class="fr"></div><div class="ln"></div></div>
+    <p class="muted" style="text-align:center;font-size:13px;margin:14px 0">Point the camera at a business ASAX PAY QR code.</p>
+    <div class="err hide" id="perr"></div>
+    <div class="row"><label class="btn ghost" style="flex:1;cursor:pointer">Upload QR image<input type="file" accept="image/*" id="qrfile" hidden></label></div>`}</div></div>`;
+}
+function bindPay() {
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { stopCam(); S.payMode = b.dataset.m; S.prefill = null; render(); });
+  const perr = m => { const e = $('#perr'); if (e) { e.textContent = m || ''; e.classList.toggle('hide', !m); } };
+  const amtEl = $('#amt'); if (amtEl) amtEl.addEventListener('input', () => { amtEl.value = amtEl.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); });
+  if (S.payMode === 'person') {
+    let tmr, who = null; const pf = S.prefill; S.prefill = null;
+    $('#to').addEventListener('input', e => {
+      clearTimeout(tmr); who = null; favUI('person', null); let v = e.target.value.trim().toLowerCase(); if (/^[\d\s-]+$/.test(v)) v = v.replace(/[\s-]/g, ''); const info = $('#toInfo'); info.textContent = '';
+      if (v.length < 5) return;
+      tmr = setTimeout(async () => { try { const r = await api('payLookup', { code: v }); if ($('#to') && $('#to').value.trim().toLowerCase().replace(/^([\d\s-]+)$/, m => m.replace(/[\s-]/g, '')) === v) { who = Object.assign({ q: v }, r); favUI('person', { id: r.payId, name: r.name }); info.innerHTML = `<span style="color:var(--ok)">✓ ${esc(r.name)}</span> <span class="dim">· ID ${fmtId(r.payId)}</span>`; } } catch (er) { info.innerHTML = `<span style="color:var(--danger)">${esc(er.message)}</span>`; } }, 350);
+    });
+    if (pf && pf.to) { $('#to').value = pf.to; $('#to').dispatchEvent(new Event('input')); }
+    $('#gopay').onclick = async () => {
+      perr(''); const amt = parseFloat($('#amt').value); let to = $('#to').value.trim().toLowerCase(); if (/^[\d\s-]+$/.test(to)) to = to.replace(/[\s-]/g, '');
+      if (!who || who.q !== to) return perr('Enter their Pay ID or email and wait for the name to appear.');
+      if (!(amt >= S.cfg.min) || amt > S.cfg.max) return perr(`Amount must be between KES ${S.cfg.min} and KES ${S.cfg.max.toLocaleString()}.`);
+      if (S.user && who.code === S.user.code) return perr('You cannot send money to yourself.');
+      const note = $('#note').value.trim();
+      if (!(await confirmPay(who.name, 'Pay ID ' + fmtId(who.payId), amt, 'No fee'))) return;
+      doPay('paySend', { to: who.code, amount: amt, note, ref: 'PS' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase() }, { title: 'Money sent', to: who.name, note });
+    };
+  } else if (S.payMode === 'till') {
+    let biz = null, fixed = false, ref = '';
+    const till = $('#till'), info = $('#tillInfo'), go = $('#gopay'), look = async () => {
+      biz = null; favUI('till', null); go.disabled = true; const v = till.value.replace(/\D/g, ''); till.value = v; info.innerHTML = '';
+      if (v.length < 7) return;
+      if (!luhnOk(v)) { info.innerHTML = '<span style="color:var(--danger)">That till number looks wrong. Check the digits.</span>'; return; }
+      info.innerHTML = '<span class="spin"></span>';
+      try { const r = await api('merchantLookup', { till: v }); if (till.value !== v) return; if (r.own) { info.innerHTML = '<span style="color:var(--danger)">This is your own till.</span>'; return; } biz = r; favUI('till', { id: r.till, name: r.biz }); info.innerHTML = `<span style="color:var(--ok)">✓ ${esc(r.biz)}</span> <span class="dim">· ${esc(r.cat)}</span>`; go.disabled = false; } catch (e) { info.innerHTML = `<span style="color:var(--danger)">${esc(e.message)}</span>`; }
+    };
+    till.addEventListener('input', look);
+    if (S.prefill) { const p = S.prefill; S.prefill = null; till.value = String(p.till).replace(/\D/g, ''); if (p.amt) { $('#amt').value = p.amt; $('#amt').readOnly = true; fixed = true; } ref = p.ref || ''; look(); }
+    go.onclick = async () => {
+      perr(''); const amt = parseFloat($('#amt').value); if (!biz) return;
+      if (!(amt >= S.cfg.min) || amt > S.cfg.max) return perr(`Amount must be between KES ${S.cfg.min} and KES ${S.cfg.max.toLocaleString()}.`);
+      if (!(await confirmPay(biz.biz, 'Till ' + fmtTill(biz.till), amt, 'No fee'))) return;
+      doPay('merchantPay', { till: biz.till, amount: amt, ref: (ref || 'PT') + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase() }, { title: 'Payment successful', to: biz.biz + ' · Till ' + fmtTill(biz.till) });
+    };
+  } else if (S.payMode === 'mpesa') { bindMpesa(perr); } else {
+    startCam(txt => { const p = parseQR(txt); if (!p) return perr('That QR code is not an ASAX PAY code.'); stopCam(); if (navigator.vibrate) navigator.vibrate(30); S.payMode = p.to ? 'person' : 'till'; S.prefill = p; render(); });
+    $('#qrfile').onchange = e => {
+      const f = e.target.files[0]; if (!f) return; const img = new Image();
+      img.onload = () => { const c = document.createElement('canvas'), s = Math.min(1, 1200 / Math.max(img.width, img.height)); c.width = img.width * s; c.height = img.height * s; const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), r = window.jsQR && jsQR(d.data, d.width, d.height); const p = r && parseQR(r.data); if (!p) return perr('No ASAX PAY QR found in that image.'); stopCam(); S.payMode = p.to ? 'person' : 'till'; S.prefill = p; render(); };
+      img.src = URL.createObjectURL(f);
+    };
+  }
+}
+function confirmPay(name, sub, amt, fee) {
+  return new Promise(res => {
+    const v = sheet(`<div style="text-align:center"><div class="av" style="margin:0 auto 10px;width:56px;height:56px;font-size:20px">${esc(name[0].toUpperCase())}</div><div style="font-weight:600;font-size:17px">${esc(name)}</div><div class="dim" style="font-size:13px">${esc(sub)}</div>
+      <div style="font-size:36px;font-weight:600;margin:14px 0 4px;letter-spacing:-.02em">${kes(amt)}</div><div class="dim" style="font-size:12px;margin-bottom:18px">${esc(fee)} · from Kian account</div>
+      <div class="row"><button class="btn ghost" id="cx">Cancel</button><button class="btn pri" id="ok">Confirm</button></div></div>`, { onClose: () => res(false) });
+    $('#cx', v).onclick = () => { closeSheet(); res(false); }; $('#ok', v).onclick = () => { closeSheet(); res(true); };
+  });
+}
+async function doPay(action, params, meta) {
+  for (;;) {
+    const pin = await askPin('Authorise payment', 'Enter your 4-digit PIN'); if (!pin) return;
+    const v = $('.sheet'); if (v) v.insertAdjacentHTML('beforeend', '<div style="text-align:center;margin-top:16px"><span class="spin"></span></div>');
+    try {
+      const r = await api(action, Object.assign({ pin }, params)); closeSheet(); setKian(r.kian);
+      if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+      const amt = params.amount, rows = [['To', meta.to], ['Reference', r.ref], ['Date', when(Date.now())], ['Status', 'Completed']].concat(meta.note ? [['Note', meta.note]] : []);
+      receipt({ title: meta.title, amount: amt, rows, share: `ASAX PAY: paid ${kes(amt)} to ${meta.to}. Ref ${r.ref}.` });
+      S.prefill = null; render(true); return;
+    } catch (e) {
+      if (e.code === 'PIN') { window.__pinShake && window.__pinShake(); toast(e.message, true); continue; }
+      if (e.code === 'NOPIN') { closeSheet(); if (await setupPin()) continue; return; }
+      closeSheet(); if (e.data && e.data.kian) setKian(e.data.kian);
+      receipt({ ok: false, title: e.code === 'INSUFFICIENT' ? 'Insufficient funds' : 'Payment failed', rows: [['Reason', e.message]] }); render(true); return;
+    }
+  }
+}
+/* camera */
+let camStream = null, camRaf = 0;
+async function startCam(onHit) {
+  const vid = $('#vid'); if (!vid) return;
+  try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); } catch (e) { const er = $('#perr'); if (er) { er.textContent = 'Camera unavailable. Allow camera access or upload a QR image.'; er.classList.remove('hide'); } return; }
+  vid.srcObject = camStream; await vid.play().catch(() => { });
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+  const tick = () => {
+    if (!camStream) return;
+    if (vid.readyState >= 2 && vid.videoWidth) {
+      const s = Math.min(1, 640 / vid.videoWidth); c.width = vid.videoWidth * s; c.height = vid.videoHeight * s; x.drawImage(vid, 0, 0, c.width, c.height);
+      const d = x.getImageData(0, 0, c.width, c.height), r = window.jsQR && jsQR(d.data, d.width, d.height, { inversionAttempts: 'dontInvert' });
+      if (r && r.data) { onHit(r.data); return; }
+    }
+    camRaf = requestAnimationFrame(tick);
+  }; tick();
+}
+function stopCam() { cancelAnimationFrame(camRaf); if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+
+/* ---------- business ---------- */
+function qrSvg(text, logo) {
+  const q = qrcode(0, 'H'); q.addData(text); q.make(); const n = q.getModuleCount(), z = 2; let p = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c + z},${r + z}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n + z * 2} ${n + z * 2}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#0c0d10"/></svg>`;
+}
+function payUrl(till, amt, ref) { const u = new URL(location.href.split('#')[0].split('?')[0]); u.searchParams.set('till', till); if (amt) u.searchParams.set('amt', amt); if (ref) u.searchParams.set('ref', ref); return u.toString(); }
+function vBusiness() {
+  const m = S.home && S.home.merchant;
+  if (!m || m.status === 'REJECTED') {
+    return `<div class="fade">${head('Business')}
+    ${m ? `<div class="card" style="border-color:rgba(255,138,138,.3)"><span class="pill bad">DECLINED</span><p style="margin-top:10px">${esc(m.note || 'Your application was not approved.')}</p><p class="dim" style="font-size:13px;margin-top:6px">You can fix the details and apply again below.</p></div>` : ''}
+    <div class="card" style="margin-top:14px"><div style="font-size:20px;font-weight:700;letter-spacing:-.02em">Get paid with ASAX PAY Business</div>
+    <div class="muted" style="margin:6px 0 14px;font-size:14px">Your business gets a till number and a QR code. Customers pay from their Kian account and the money lands in yours instantly.</div>
+    ${['A 7-digit till number, like Safaricom', 'Printable QR code, with fixed amounts', 'Instant settlement to your Kian account', `Just ${S.cfg.feePct}% per sale (max KES ${S.cfg.feeCap})`].map(x => `<div class="step done"><i>✓</i><span style="font-size:14px">${x}</span></div>`).join('')}</div>
+    <div class="card"><div style="font-weight:600;margin-bottom:12px">Apply for a till</div>
+    <label class="field"><span class="mono">Business name</span><input class="in" id="bz" maxlength="60" placeholder="e.g. Mama Njeri Groceries" value="${esc(m ? m.biz : '')}"></label>
+    <label class="field"><span class="mono">Category</span><select class="in" id="bc">${(S.cfg.cats.length ? S.cfg.cats : ['Other']).map(c => `<option ${m && m.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <label class="field"><span class="mono">Business phone</span><input class="in" id="bp" inputmode="tel" placeholder="07XX XXX XXX" value="${esc(m ? m.phone : '')}"></label>
+    <label class="field"><span class="mono">Location</span><input class="in" id="ba" maxlength="120" placeholder="Town, street or building" value="${esc(m ? m.address : '')}"></label>
+    <label class="field"><span class="mono">What do you sell?</span><textarea class="in" id="bd" maxlength="240" placeholder="Short description">${esc(m ? m.desc : '')}</textarea></label>
+    <div class="err hide" id="berr"></div><button class="btn pri" id="apply">Submit application</button></div></div>`;
+  }
+  if (m.status === 'PENDING') {
+    return `<div class="fade">${head('Business')}<div class="card"><div class="row"><div class="av">${svg('biz')}</div><div><div style="font-weight:600;font-size:17px">${esc(m.biz)}</div><div class="dim" style="font-size:12px">${esc(m.cat)} · ${esc(m.address)}</div></div><div class="sp"></div><span class="pill warn">PENDING</span></div>
+    <div style="margin-top:16px"><div class="step done"><i>✓</i><div><b style="font-size:14px">Application sent</b><div class="dim" style="font-size:12px">${when(m.createdAt)}</div></div></div><div class="step cur"><i>2</i><div><b style="font-size:14px">Review by ASAX Finance</b><div class="dim" style="font-size:12px">You will be notified as soon as a decision is made.</div></div></div><div class="step"><i>3</i><div><b style="font-size:14px" class="muted">Till number issued</b></div></div></div></div>
+    <button class="btn ghost" id="recheck" style="margin-top:14px">Check status</button></div>`;
+  }
+  if (m.status === 'SUSPENDED') {
+    return `<div class="fade">${head('Business')}<div class="card" style="border-color:rgba(255,138,138,.3)"><span class="pill bad">SUSPENDED</span><div style="font-weight:600;font-size:17px;margin:10px 0 4px">${esc(m.biz)} · Till ${fmtTill(m.till)}</div><p class="muted" style="font-size:14px">${esc(m.note || 'Your till cannot receive payments right now. Contact ASAX Finance.')}</p></div></div>`;
+  }
+  const sl = S.sales, T = sl ? sl.totals : { today: { n: 0, gross: 0, net: 0 }, all: { n: 0, gross: 0, net: 0 } };
+  const amt = S.qrAmt || '', url = payUrl(m.till, amt);
+  return `<div class="fade">${head('Business')}
+  <div class="card" style="text-align:center"><div class="row"><div style="text-align:left"><div style="font-weight:700;font-size:17px">${esc(m.biz)}</div><div class="dim" style="font-size:12px">${esc(m.cat)}</div></div><div class="sp"></div><span class="pill ok">LIVE</span></div>
+  <div class="mono" style="margin-top:16px">Till number</div><div class="till" id="tillno">${fmtTill(m.till)}</div>
+  <div class="qrbox" id="qrbox">${qrSvg(url)}<img class="lg" src="${LOGO}" alt=""></div>
+  <div class="muted" style="font-size:13px;margin-bottom:12px">${amt ? 'Fixed amount ' + kes(amt) : 'Customers type the amount after scanning'}</div>
+  <label class="field" style="text-align:left"><span class="mono">Request a specific amount (optional)</span><input class="in" id="qamt" inputmode="decimal" placeholder="Leave empty for any amount" value="${esc(amt)}"></label>
+  <div class="row"><button class="btn ghost" id="qshare">Share</button><button class="btn pri" id="qdl">Download poster</button></div></div>
+  <div class="sec"><span class="mono">Sales</span><span class="dim" style="font-size:12px">Fee ${S.cfg.feePct}% (max ${S.cfg.feeCap})</span></div>
+  <div class="stat"><div><span class="mono">Today</span><b>${kes(T.today.net)}</b><span class="dim" style="font-size:12px">${T.today.n} payment${T.today.n === 1 ? '' : 's'}</span></div><div><span class="mono">All time</span><b>${kes(T.all.net)}</b><span class="dim" style="font-size:12px">${T.all.n} payment${T.all.n === 1 ? '' : 's'}</span></div></div>
+  <div class="card" style="padding:8px 16px;margin-top:14px">${sl && sl.sales.length ? sl.sales.slice(0, 30).map(x => `<div class="tx"><div class="av">${esc((x.payer || '?')[0].toUpperCase())}</div><div><div class="t">${esc(x.payer)}</div><div class="s">${when(x.at)} · ${esc(x.ref)}</div></div><div class="a in-c">+${(+x.net).toLocaleString('en-KE', { minimumFractionDigits: 2 })}<div class="s" style="font-weight:400">of ${(+x.amt).toLocaleString('en-KE')}</div></div></div>`).join('') : '<div class="empty">No sales yet. Show your QR code to a customer.</div>'}</div></div>`;
+}
+function bindBiz() {
+  const m = S.home && S.home.merchant;
+  const be = x => { const e = $('#berr'); if (e) { e.textContent = x || ''; e.classList.toggle('hide', !x); } };
+  if ($('#apply')) $('#apply').onclick = async () => {
+    be(''); const b = $('#apply'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try { const r = await api('merchantApply', { biz: $('#bz').value, cat: $('#bc').value, phone: $('#bp').value, address: $('#ba').value, desc: $('#bd').value }); S.home.merchant = r.merchant; toast('Application sent'); render(); } catch (e) { be(e.message); b.disabled = false; b.textContent = 'Submit application'; }
+  };
+  if ($('#recheck')) $('#recheck').onclick = async () => { await refresh(); const mm = S.home.merchant; toast(mm && mm.status === 'APPROVED' ? 'Approved. Your till is live.' : 'Still under review'); };
+  if ($('#qamt')) {
+    let t; $('#qamt').addEventListener('input', e => { const el = e.target; el.value = el.value.replace(/[^\d.]/g, ''); clearTimeout(t); t = setTimeout(() => { S.qrAmt = el.value; const a = parseFloat(el.value); const url = payUrl(m.till, a > 0 ? a : ''); $('#qrbox').innerHTML = qrSvg(url) + `<img class="lg" src="${LOGO}" alt="">`; el.parentElement.previousElementSibling.textContent = a > 0 ? 'Fixed amount ' + kes(a) : 'Customers type the amount after scanning'; }, 250); });
+    $('#qshare').onclick = () => { const a = parseFloat($('#qamt').value), url = payUrl(m.till, a > 0 ? a : ''), text = `Pay ${m.biz} with ASAX PAY. Till ${fmtTill(m.till)}${a > 0 ? ' · ' + kes(a) : ''}`; if (navigator.share) navigator.share({ title: m.biz, text, url }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(text + ' ' + url); toast('Link copied'); } };
+    $('#qdl').onclick = () => poster(m);
+  }
+}
+function poster(m) {
+  const a = parseFloat(S.qrAmt) > 0 ? parseFloat(S.qrAmt) : 0, q = qrcode(0, 'H'); q.addData(payUrl(m.till, a || '')); q.make();
+  const n = q.getModuleCount(), cs = Math.floor(720 / (n + 4)), qs = cs * (n + 4), W = 900, H = 1280, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#171920'); g.addColorStop(1, '#0c0d10'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const draw = lg => {
+    x.fillStyle = '#f4f6fb'; x.textAlign = 'center'; x.font = '700 54px Inter,sans-serif'; x.fillText('ASAX PAY', W / 2, 190);
+    x.fillStyle = '#a3a8b5'; x.font = '500 28px Inter,sans-serif'; x.fillText('Scan to pay with your Kian account', W / 2, 238);
+    const qx = (W - qs) / 2, qy = 290; x.fillStyle = '#fff'; rr(x, qx - 24, qy - 24, qs + 48, qs + 48, 36); x.fill(); x.fillStyle = '#0c0d10';
+    for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (q.isDark(r, cc)) x.fillRect(qx + (cc + 2) * cs, qy + (r + 2) * cs, cs, cs);
+    if (lg) { const s = qs * .19; x.save(); x.fillStyle = '#fff'; rr(x, W / 2 - s / 2 - 8, qy + qs / 2 - s / 2 - 8, s + 16, s + 16, 20); x.fill(); rr(x, W / 2 - s / 2, qy + qs / 2 - s / 2, s, s, 14); x.clip(); x.drawImage(lg, W / 2 - s / 2, qy + qs / 2 - s / 2, s, s); x.restore(); }
+    const y = qy + qs + 110; x.fillStyle = '#f4f6fb'; x.font = '700 50px Inter,sans-serif'; x.fillText(m.biz, W / 2, y);
+    x.fillStyle = '#a3a8b5'; x.font = '500 26px Inter,sans-serif'; x.fillText('TILL NUMBER', W / 2, y + 62); x.fillStyle = '#f4f6fb'; x.font = '600 74px JetBrains Mono,monospace'; x.fillText(fmtTill(m.till), W / 2, y + 140);
+    if (a) { x.fillStyle = '#9be6b4'; x.font = '600 40px Inter,sans-serif'; x.fillText(kes(a), W / 2, y + 205); }
+    c.toBlob(b => { const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = 'ASAX-PAY-' + m.till + '.png'; l.click(); toast('Poster saved'); });
+  };
+  const im = new Image(); im.onload = () => draw(im); im.onerror = () => draw(null); im.src = LOGO;
+}
+function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+
+/* ---------- receive money with your Pay ID ---------- */
+function openReceive() {
+  const u = S.user || {}; if (!u.payId) return;
+  const url = (() => { const x = new URL(location.href.split('#')[0].split('?')[0]); x.searchParams.set('to', u.payId); return x.toString(); })();
+  const v = sheet(`<div style="text-align:center"><div style="font-weight:600;font-size:18px">Receive money</div><div class="muted" style="font-size:13px">Share your Pay ID or let someone scan this code.</div>
+    <div class="mono" style="margin-top:16px">Your Pay ID</div><div class="till" style="font-size:38px">${fmtId(u.payId)}</div>
+    <div class="qrbox">${qrSvg(url)}<img class="lg" src="${LOGO}" alt=""></div><div class="dim" style="font-size:12px;margin-bottom:14px">${esc(u.name)}</div>
+    <div class="row"><button class="btn ghost" id="cp">Copy ID</button><button class="btn pri" id="sh">Share</button></div></div>`);
+  $('#cp', v).onclick = () => { navigator.clipboard && navigator.clipboard.writeText(u.payId); toast('Pay ID copied'); };
+  $('#sh', v).onclick = () => { const t = `Send me money on ASAX PAY. My Pay ID is ${fmtId(u.payId)} (${u.name}).`; if (navigator.share) navigator.share({ title: 'My ASAX PAY ID', text: t, url }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(t + ' ' + url); toast('Copied'); } };
+}
+
+/* ---------- me ---------- */
+function vMe() {
+  const u = S.user || {}, m = S.home && S.home.merchant;
+  return `<div class="fade">${head('Me')}<div class="card" style="text-align:center"><div class="av" style="width:72px;height:72px;font-size:28px;margin:0 auto 10px;border-radius:22px">${esc((u.name || '?')[0])}</div><div style="font-weight:700;font-size:19px">${esc(u.name)}</div><div class="dim" style="font-size:13px">${esc(u.email || u.code)}${u.staff ? ' · ' + esc(u.role || '') : ''}</div>${m && m.status === 'APPROVED' ? `<div style="margin-top:10px"><span class="pill ok">BUSINESS · TILL ${fmtTill(m.till)}</span></div>` : ''}</div>
+  <div class="card" style="padding:6px 16px"><div class="kv"><span>Pay ID</span><span style="font:600 15px var(--mono);letter-spacing:.1em">${fmtId(u.payId)}</span></div><div class="kv"><span>Account</span><span>Kian account</span></div><div class="kv"><span>Currency</span><span>KES</span></div><div class="kv"><span>Limit per payment</span><span>${kes(S.cfg.max)}</span></div></div>
+  <div class="card"><button class="btn ghost" id="rcv" style="margin-bottom:10px">Receive money · my Pay ID</button><button class="btn ghost" id="cpin" style="margin-bottom:10px">Change PIN</button><button class="btn ghost" id="myqr" style="margin-bottom:10px">${m && m.status === 'APPROVED' ? 'Show my till QR' : 'Become a merchant'}</button><button class="btn danger" id="out">Sign out</button></div>
+  <p class="dim" style="text-align:center;font-size:12px;margin-top:14px">ASAX PAY · Powered by ASAX CLOUD</p></div>`;
+}
+function bindMe() {
+  $('#rcv').onclick = openReceive;
+  $('#out').onclick = () => signOut();
+  $('#myqr').onclick = () => { S.tab = 'business'; loadSales(); render(); };
+  $('#cpin').onclick = async () => {
+    const o = await askPin('Current PIN', 'Enter your existing PIN'); if (!o) return;
+    const n = await askPin('New PIN', 'Choose 4 new digits'); if (!n) return;
+    const c = await askPin('Confirm new PIN', 'Enter it once more'); closeSheet(); if (!c) return;
+    if (n !== c) return toast('The new PINs did not match', true);
+    try { await api('payPin', { oldPin: o, newPin: n }); toast('PIN changed'); } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ---------- saved payees + contacts ---------- */
+const favKey = () => 'asaxpay_fav_' + (S.user ? S.user.code : '');   // kept on this device
+const favs = () => { try { return JSON.parse(LS.getItem(favKey())) || []; } catch (e) { return []; } };
+const favHas = (ty, id) => favs().some(f => f.ty === ty && f.id === id);
+const favLbl = f => esc(f.name.length > 14 ? f.name.slice(0, 13) + '…' : f.name);
+function favToggle(ty, id, name) { let a = favs(); a = favHas(ty, id) ? a.filter(f => !(f.ty === ty && f.id === id)) : [{ ty, id, name }].concat(a).slice(0, 40); LS.setItem(favKey(), JSON.stringify(a)); }
+function favBar(ty) { const a = favs().filter(f => f.ty === ty); return a.length ? '<div class="chips" style="margin-bottom:14px">' + a.map((f, i) => `<button data-fav="${i}">${favLbl(f)}</button>`).join('') + '</div>' : ''; }
+function homeFavs() { const a = favs(); return a.length ? `<div class="sec"><span class="mono">Saved</span></div><div class="chips">${a.map((f, i) => `<button data-fq="${i}">${favLbl(f)}</button>`).join('')}</div>` : ''; }
+function normTel(t) { let d = String(t || '').replace(/\D/g, ''); if (/^0[17]\d{8}$/.test(d)) d = '254' + d.slice(1); else if (/^[17]\d{8}$/.test(d)) d = '254' + d; return /^254[17]\d{8}$/.test(d) ? d : ''; }
+function favUI(ty, cur) {   // cur = the valid recipient on screen, or null
+  const go = $('#gopay'); if (!go) return; let b = $('#favbtn');
+  if (!b) { b = document.createElement('button'); b.id = 'favbtn'; b.type = 'button'; b.className = 'btn ghost sm'; b.style.margin = '0 0 12px'; go.insertAdjacentElement('beforebegin', b); }
+  b.style.display = cur ? '' : 'none'; if (!cur) return;
+  const paint = () => { b.textContent = favHas(ty, cur.id) ? '★ Saved' : '☆ Save ' + (cur.name ? cur.name.split(' ')[0] : 'number'); }; paint();
+  b.onclick = () => {
+    let nm = cur.name;
+    if (!favHas(ty, cur.id) && !nm) { nm = (prompt('Save this number as:') || '').trim(); if (!nm) return; if (ty === 'mpesa') { S.mpName = nm; S.mpNum = cur.id; } }
+    favToggle(ty, cur.id, nm); paint(); toast(favHas(ty, cur.id) ? 'Saved' : 'Removed');
+  };
+}
+function fillFav(f) {
+  const el = f.ty === 'till' ? $('#till') : f.ty === 'mpesa' ? $('#ph') : $('#to'); if (!el) return;
+  if (f.ty === 'mpesa') { S.mpNum = f.id; S.mpName = f.name; } el.value = f.id; el.dispatchEvent(new Event('input'));
+}
+async function pickContact(props) {   // Contact Picker: Chrome on Android. You choose one contact; nothing else is read.
+  try { const r = await navigator.contacts.select(props, { multiple: false }); const c = r && r[0]; return c ? { name: (c.name || [])[0] || '', tel: (c.tel || [])[0] || '', email: (c.email || [])[0] || '' } : null; } catch (e) { return null; }
+}
+function bindFav() {
+  document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => { const f = favs().filter(x => x.ty === S.payMode)[+b.dataset.fav]; if (f) fillFav(f); });
+  const pf = S.favGo; S.favGo = null; if (pf) fillFav(pf);
+  const pc = $('#pickc'); if (!pc) return;
+  if (!(navigator.contacts && navigator.contacts.select)) { pc.style.display = 'none'; return; }
+  pc.onclick = async () => {
+    const mp = S.payMode === 'mpesa', c = await pickContact(mp ? ['name', 'tel'] : ['name', 'email']); if (!c) return;
+    if (mp) { const d = normTel(c.tel); if (!d) return toast('That is not a Safaricom number', true); S.mpNum = d; S.mpName = c.name; $('#ph').value = d; $('#ph').dispatchEvent(new Event('input')); }
+    else { if (!c.email) return toast('That contact has no email. Ask them for their Pay ID.', true); $('#to').value = c.email; $('#to').dispatchEvent(new Event('input')); }
+  };
+}
+
+/* ---------- M-Pesa: top up, send to phone ---------- */
+function bindMpesa(perr) {
+  const ph = $('#ph'), am = $('#amt'), fe = $('#feeInfo'), pct = () => S.cfg.b2cFee == null ? 1 : S.cfg.b2cFee, fee = a => Math.round(a * pct()) / 100;
+  ph.value = LS.getItem('asaxpay_phone') || '';
+  ph.addEventListener('input', () => { const id = normTel(ph.value); S.mpName = S.mpNum === id ? S.mpName : ((favs().find(f => f.ty === 'mpesa' && f.id === id) || {}).name || ''); favUI('mpesa', id ? { id, name: S.mpName } : null); });
+  ph.dispatchEvent(new Event('input'));
+  am.addEventListener('input', () => { const a = parseFloat(am.value) || 0; fe.textContent = a ? `M-Pesa fee ${kes(fee(a))} · total ${kes(a + fee(a))}` : ''; });
+  $('#gopay').onclick = async () => {
+    perr(''); const amt = Math.round(parseFloat(am.value)), phone = ph.value.replace(/\D/g, '');
+    if (!/^(254|0)?[17]\d{8}$/.test(phone)) return perr('Enter a valid Safaricom number, e.g. 0712 345 678.');
+    if (!(amt >= 10) || amt > S.cfg.max) return perr(`Amount must be between KES 10 and KES ${S.cfg.max.toLocaleString()}.`);
+    LS.setItem('asaxpay_phone', phone);
+    if (!(await confirmPay(S.mpName || ('M-Pesa ' + phone), 'M-Pesa ' + phone, amt, 'Fee ' + kes(fee(amt))))) return;
+    doPay('payToMpesa', { phone, amount: amt, ref: 'PM' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase() }, { title: 'Sent to M-Pesa', to: (S.mpName ? S.mpName + ' · ' : '') + 'M-Pesa ' + phone, note: 'Safaricom confirms delivery in a moment' });
+  };
+}
+function openTopup() {
+  const v = sheet(`<div style="font-weight:600;font-size:18px">Top up with M-Pesa</div><div class="muted" style="font-size:13px;margin:2px 0 16px">You will get a prompt on your phone. Enter your M-Pesa PIN to approve.</div>
+    <label class="field"><span class="mono">M-Pesa number</span><input class="in" id="tph" inputmode="tel" placeholder="0712 345 678" value="${esc(LS.getItem('asaxpay_phone') || '')}"></label>
+    <label class="field"><span class="mono">Amount (KES)</span><input class="in amt" id="tam" inputmode="decimal" placeholder="0"></label>
+    <div class="chips">${[100, 500, 1000, 5000].map(n => `<button data-q="${n}">${n.toLocaleString()}</button>`).join('')}</div>
+    <div class="err hide" id="terr" style="margin-top:10px"></div><button class="btn pri" id="tgo" style="margin-top:12px">Send M-Pesa prompt</button>`);
+  const err = m => { const e = $('#terr', v); e.textContent = m || ''; e.classList.toggle('hide', !m); }, box = v.querySelector('.sheet');
+  v.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('#tam', v).value = b.dataset.q; });
+  $('#tam', v).addEventListener('input', e => { e.target.value = e.target.value.replace(/[^\d]/g, ''); });
+  $('#tgo', v).onclick = async () => {
+    const phone = $('#tph', v).value.replace(/\D/g, ''), amt = parseInt($('#tam', v).value, 10); err('');
+    if (!/^(254|0)?[17]\d{8}$/.test(phone)) return err('Enter a valid Safaricom number, e.g. 0712 345 678.');
+    if (!(amt >= 1) || amt > S.cfg.max) return err(`Amount must be between KES 1 and KES ${S.cfg.max.toLocaleString()}.`);
+    LS.setItem('asaxpay_phone', phone); $('#tgo', v).disabled = true;
+    let r; try { r = await api('payTopup', { phone, amount: amt }); } catch (e) { $('#tgo', v).disabled = false; return err(e.message); }
+    box.innerHTML = `<div class="grab"></div><div style="text-align:center;padding:10px 0 6px"><span class="spin" style="width:34px;height:34px"></span><div style="font-weight:600;font-size:18px;margin-top:16px">Check your phone</div><div class="muted" style="font-size:13px;margin-top:4px">Approve ${kes(amt)} on ${esc(phone)} with your M-Pesa PIN.</div><div class="dim" id="tst" style="font-size:12px;margin-top:14px">Waiting for confirmation…</div></div>`;
+    for (let i = 0; i < 45 && document.body.contains(v); i++) {
+      await new Promise(z => setTimeout(z, 3000)); if (!document.body.contains(v)) return;
+      let s; try { s = await api('payTopupStatus', { checkoutId: r.checkoutId }); } catch (e) { continue; }
+      if (s.status === 'SUCCESS') { closeSheet(); setKian(s.kian); receipt({ title: 'Top-up received', amount: amt, rows: [['From', 'M-Pesa ' + phone], ['M-Pesa code', s.receipt || '-'], ['Date', when(Date.now())], ['Status', 'Completed']], share: `ASAX PAY top-up ${kes(amt)} · ${s.receipt || ''}` }); render(true); return; }
+      if (s.status === 'FAILED' || s.status === 'CANCELLED') { box.innerHTML = `<div class="grab"></div><div class="rcp"><div class="tick bad"><svg viewBox="0 0 24 24" style="stroke:#1a0707"><path d="M6 6l12 12M18 6L6 18"/></svg></div><div style="font-weight:600;font-size:18px">${s.status === 'CANCELLED' ? 'Request cancelled' : 'Top-up failed'}</div><div class="muted" style="font-size:13px;margin:6px 0 18px">${esc(s.desc || 'M-Pesa did not complete the payment.')}</div><div class="row"><button class="btn ghost" onclick="closeSheet()">Close</button><button class="btn pri" onclick="openTopup()">Try again</button></div></div>`; return; }
+    }
+    if (document.body.contains(v)) { box.innerHTML = '<div class="grab"></div><div class="rcp"><div style="font-weight:600;font-size:18px">Still waiting</div><div class="muted" style="font-size:13px;margin:6px 0 18px">If you approved the prompt, your balance will update automatically within a minute.</div><button class="btn pri" onclick="closeSheet()">Close</button></div>'; }
+  };
+}
+
+/* ---------- currency calculator ---------- */
+const FX_CUR = 'KES USD EUR GBP UGX TZS RWF ZAR NGN GHS AED SAR INR CNY JPY CAD AUD CHF'.split(' ');
+async function fxRates() {
+  let c; try { c = JSON.parse(LS.getItem('asaxpay_fx')); } catch (e) { }
+  if (c && Date.now() - c.t < 36e5) return c;
+  try { const j = await (await fetch('https://open.er-api.com/v6/latest/USD')).json(); if (j && j.rates) { c = { t: Date.now(), r: j.rates }; LS.setItem('asaxpay_fx', JSON.stringify(c)); } } catch (e) { }
+  return c || null;   // falls back to the last saved rates when offline
+}
+async function openFx() {
+  const v = sheet('<div style="text-align:center;padding:30px"><span class="spin"></span></div>'), fx = await fxRates(); if (!document.body.contains(v)) return;
+  const box = v.querySelector('.sheet');
+  if (!fx) { box.innerHTML = '<div class="grab"></div><div class="empty">Could not load exchange rates. Check your connection and try again.</div>'; return; }
+  const opt = c => FX_CUR.map(x => `<option ${x === c ? 'selected' : ''}>${x}</option>`).join('');
+  box.innerHTML = `<div class="grab"></div><div style="font-weight:600;font-size:18px;margin-bottom:14px">Currency calculator</div>
+    <label class="field"><span class="mono">Amount</span><input class="in amt" id="fa" inputmode="decimal" value="1000"></label>
+    <div class="row" style="margin-bottom:14px"><select class="in" id="ff">${opt('KES')}</select><button class="iconbtn" id="fs" style="flex:none;font-size:18px">⇄</button><select class="in" id="ft">${opt('USD')}</select></div>
+    <div class="card" style="text-align:center"><div class="mono">Converted</div><div id="fr" style="font-size:32px;font-weight:600;letter-spacing:-.02em;margin:4px 0"></div><div class="dim" id="fn" style="font-size:12px"></div></div>
+    <div class="dim" style="font-size:12px;text-align:center;margin-top:12px">Market rates · updated ${when(fx.t)}</div>`;
+  const f2 = (n, d) => n.toLocaleString('en-KE', { maximumFractionDigits: d });
+  const calc = () => { const a = parseFloat($('#fa', v).value) || 0, f = $('#ff', v).value, t = $('#ft', v).value, rate = fx.r[t] / fx.r[f];
+    $('#fr', v).textContent = f2(a * rate, 2) + ' ' + t; $('#fn', v).textContent = `1 ${f} = ${f2(rate, 4)} ${t}` + (S.home ? ` · Balance ≈ ${f2(S.home.kian.bal * fx.r[t] / fx.r.KES, 2)} ${t}` : ''); };
+  ['fa', 'ff', 'ft'].forEach(i => $('#' + i, v).addEventListener('input', calc));
+  $('#fs', v).onclick = () => { const f = $('#ff', v), t = $('#ft', v), x = f.value; f.value = t.value; t.value = x; calc(); };
+  calc();
+}
+
+/* ---------- boot ---------- */
+(async function boot() {
+  const tm = location.hash.match(/asax_ticket=([a-f0-9]{64})/);
+  if (tm) {
+    history.replaceState(null, '', location.pathname + location.search);
+    $('#app').innerHTML = '<div style="text-align:center;padding-top:36vh"><img src="' + LOGO + '" style="width:64px;border-radius:18px;margin-bottom:16px"><div class="muted">Signing in with ASAX ACCOUNT…</div><div style="margin-top:14px"><span class="spin"></span></div></div>';
+    try { const r = await api('payAsaxLogin', { ticket: tm[1] }, false); return enter(r); } catch (e) { return renderLogin(e.message); }
+  }
+  if (S.token) { $('#nav').classList.remove('hide'); $('#app').innerHTML = '<div style="text-align:center;padding-top:40vh"><span class="spin"></span></div>'; try { const h = await api('payHome'); S.home = h; S.user = h.user; S.cfg = h.cfg || S.cfg; render(); startPoll(); const d = takeDeep(); if (d) openDeep(d); } catch (e) { if (S.token) { renderLogin(e.code === 'NET' ? e.message : ''); } } return; }
+  renderLogin();
+})();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) refresh(true); });
+</script>
+</body>
+</html>

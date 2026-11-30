@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASAX FINANCE · API</title>
+<link rel="icon" href="/asax-finance.jpeg">
+<style>
+:root{color-scheme:dark;--bg:#03060c;--card:#08121d;--bd:#12304a;--tx:#cfe9ff;--mut:#5fb7d4;--a:#00e5ff;--b:#7c4dff;--ok:#00ff9d;--bad:#ff5d73;--warn:#ffc04d}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:100vh}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--bd)}
+h1{font-size:18px;letter-spacing:.14em;background:linear-gradient(90deg,var(--a),var(--b),var(--ok));-webkit-background-clip:text;background-clip:text;color:transparent}
+.chip{border:1px solid var(--bd);border-radius:999px;padding:3px 10px;font-size:11px;color:var(--mut)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.off{background:var(--bad)}
+#mk{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+main{display:grid;grid-template-columns:300px 1fr;gap:14px;padding:14px 18px;max-width:1300px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.card+.card{margin-top:14px}
+h3{font-size:11px;letter-spacing:.2em;color:var(--mut);margin-bottom:10px}
+h4{font-size:10px;letter-spacing:.18em;color:var(--b);margin:12px 0 4px}
+input,select,textarea{width:100%;background:#050c14;border:1px solid var(--bd);border-radius:8px;color:var(--tx);font:inherit;padding:8px 10px;margin-bottom:8px}
+textarea{min-height:120px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--a)}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:#0b1b2b;color:var(--tx);border-radius:8px;padding:7px 12px}
+button:hover{border-color:var(--a)}
+.go{background:linear-gradient(90deg,var(--a),var(--b));color:#021018;border:0;font-weight:700}
+#list{max-height:52vh;overflow:auto;margin-top:6px}
+.act{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px}
+.act:hover,.act.on{background:#0f2538;color:var(--a)}
+.b{font-style:normal;font-size:9px;border:1px solid var(--warn);color:var(--warn);border-radius:4px;padding:0 4px}.b.r{border-color:var(--bad);color:var(--bad)}.b.p{border-color:var(--ok);color:var(--ok)}
+.mut{color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{border-style:dashed;padding:2px 8px;font-size:11px}
+pre{background:#050c14;border:1px solid var(--bd);border-radius:8px;padding:10px;overflow:auto;max-height:46vh;white-space:pre-wrap;word-break:break-word}
+.ok{color:var(--ok)}.er{color:var(--bad)}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:0}.tabs button.on{color:var(--a);border-color:var(--a)}
+details{margin-top:14px}summary{cursor:pointer;color:var(--mut);letter-spacing:.15em;font-size:11px}
+code{color:var(--ok)}
+
+.qs-os{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+.det{border-color:var(--ok);color:var(--ok)}
+.qs .tabs{gap:4px}
+.qs .tabs button{border-bottom:1px solid var(--bd);border-radius:8px}
+.qs .tabs button.on{color:var(--a);border-color:var(--a);background:#0f2538}
+.steps{list-style:none;display:grid;gap:12px}
+.steps li{display:flex;gap:12px;align-items:flex-start}
+.sn{flex:none;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--b));color:#021018;font-weight:700;display:grid;place-items:center}
+.sb{flex:1;min-width:0}
+.st{font-size:14px;font-weight:700;color:var(--tx);margin-bottom:5px}
+.cmd{display:flex;align-items:stretch;gap:0;border:1px solid var(--bd);border-radius:8px;background:#050c14;overflow:hidden}
+.cmd pre{flex:1;border:0;border-radius:0;max-height:none;padding:9px 12px;color:var(--ok);margin:0;background:none}
+.cpy{border:0;border-left:1px solid var(--bd);border-radius:0;background:#0b1b2b;padding:0 14px;min-width:68px}
+.cpy.done{color:var(--ok)}
+.need{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cmd.inl{display:inline-flex;flex:1;min-width:220px}
+.sm{font-size:11px;margin-top:6px}
+.tip{margin-top:14px;padding:9px 12px;border:1px dashed var(--warn);border-radius:8px;color:var(--tx);line-height:1.8}
+.tip b{color:var(--warn)}
+code[data-copy]{cursor:pointer;border-bottom:1px dotted var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.cheat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.cheat span{font-size:11px;color:var(--mut)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.rules div{display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:8px;padding:7px 10px}
+.rules .b{flex:none}
+details.more{margin-top:16px;border-top:1px solid var(--bd);padding-top:10px}
+
+.term{margin-top:10px;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:#010409}
+.term-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--bd);background:#06101a;font-size:11px;color:var(--mut)}
+.term-bar i{width:9px;height:9px;border-radius:50%;background:#2a3f55}
+.term-bar i:nth-child(1){background:var(--bad)}.term-bar i:nth-child(2){background:var(--warn)}.term-bar i:nth-child(3){background:var(--ok)}
+.term-bar span{margin-left:8px}
+.term pre{border:0;border-radius:0;background:none;margin:0;min-height:90px;max-height:none;color:var(--tx)}
+.term .pr{color:var(--b)}.term .cur{display:inline-block;width:8px;height:14px;background:var(--a);vertical-align:-2px;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.term .cur{animation:none}}
+</style></head><body>
+<header>
+  <h1>ASAX FINANCE API</h1>
+  <span class="chip" id="st"><span class="dot"></span>checking…</span>
+  <span class="chip" id="vr"></span>
+  <div id="mk"></div>
+</header>
+<main>
+  <aside>
+    <div class="card" id="auth"></div>
+    <div class="card">
+      <h3>ACTIONS <span id="cnt" class="mut"></span></h3>
+      <input id="q" placeholder="search actions…" autocomplete="off">
+      <div id="list"></div>
+    </div>
+  </aside>
+  <section>
+    <div class="card">
+      <h3>REQUEST · <span id="sel" style="color:var(--a)">pick an action</span></h3>
+      <div class="row" id="hints" style="margin-bottom:8px"></div>
+      <textarea id="body" spellcheck="false">{}</textarea>
+      <div class="row"><button class="go" id="run">Run ▸</button><span class="mut">Ctrl/⌘ + Enter</span><span id="ms" class="mut"></span></div>
+    </div>
+    <div class="card"><h3>RESPONSE</h3><pre id="out" class="mut">Nothing yet. Pick an action and press Run.</pre></div>
+    <div class="card">
+      <h3>USE IT ANYWHERE</h3>
+      <div class="tabs row" id="tabs"></div>
+      <pre id="snip"></pre>
+      <button id="cp">Copy</button>
+    </div>
+    <details open id="qs"><summary>QUICK START</summary>
+<div class="card qs">
+
+  <div class="qs-os">
+    <span class="chip det" id="osChip">detecting your system…</span>
+    <div class="tabs row" id="ostabs">
+      <button data-os="ps">Windows PowerShell</button>
+      <button data-os="cmd">Windows CMD</button>
+      <button data-os="unix">macOS / Linux</button>
+    </div>
+  </div>
+
+  <ol class="steps">
+    <li>
+      <span class="sn">1</span>
+      <div class="sb">
+        <div class="st">Install <span class="mut">· once, about 30 seconds</span></div>
+        <div class="cmd"><pre id="osCmd"></pre><button class="cpy" data-copy-from="osCmd">Copy</button></div>
+        <div class="need"><b>Needs Node 18+.</b> Missing it? <span class="cmd inl"><pre id="nodeCmd"></pre><button class="cpy" data-copy-from="nodeCmd">Copy</button></span></div>
+        <div class="mut sm">Something off? Run <code data-copy="asax doctor">asax doctor</code></div>
+      </div>
+    </li>
+    <li>
+      <span class="sn">2</span>
+      <div class="sb">
+        <div class="st">Sign in</div>
+        <div class="cmd"><pre>asax login</pre><button class="cpy" data-copy="asax login">Copy</button></div>
+      </div>
+    </li>
+    <li>
+      <span class="sn">3</span>
+      <div class="sb">
+        <div class="st">Try it</div>
+        <div class="cmd"><pre>asax price BTC USD/KES</pre><button class="cpy" data-copy="asax price BTC USD/KES">Copy</button></div>
+        <div class="row" style="margin-top:8px"><button class="go" id="tryLive">▶ Try it live</button><span class="mut sm" style="margin:0">Runs this command here and shows what you will see.</span></div>
+        <div class="term" id="term" hidden>
+          <div class="term-bar"><i></i><i></i><i></i><span id="termTitle">asax</span></div>
+          <pre id="termOut" aria-live="polite"></pre>
+        </div>
+      </div>
+    </li>
+  </ol>
+
+  <div class="tip" id="winTip">
+    <b>Windows tip:</b> cmd and PowerShell strip quotes, so write parameters without them:
+    <code data-copy="asax call transfer to=dylan14 amount=500">asax call transfer to=dylan14 amount=500</code>
+    or load them from a file: <code data-copy="asax call transfer @params.json">asax call transfer @params.json</code>
+  </div>
+
+  <h4>COMMANDS YOU WILL USE · click to copy</h4>
+  <div class="grid">
+    <button class="cheat" data-copy="asax login"><code>asax login</code><span>Sign in</span></button>
+    <button class="cheat" data-copy="asax call tradeList"><code>asax call tradeList</code><span>Run any action</span></button>
+    <button class="cheat" data-copy="asax price BTC USD/KES"><code>asax price BTC USD/KES</code><span>Live prices</span></button>
+    <button class="cheat" data-copy="asax actions"><code>asax actions</code><span>List all actions</span></button>
+    <button class="cheat" data-copy="asax update"><code>asax update</code><span>Update the tool</span></button>
+    <button class="cheat" data-copy="asax doctor"><code>asax doctor</code><span>Fix problems</span></button>
+  </div>
+  <div class="mut sm" style="margin-top:6px">Installing gives you the <code>asax</code> command. <code>asaxapi</code> works too.</div>
+
+  <h4>BEFORE YOU CALL ANYTHING</h4>
+  <div class="rules">
+    <div><i class="b p">public</i><span>No sign-in needed</span></div>
+    <div><i class="b">admin</i><span>Admin role required</span></div>
+    <div><i class="b r">money</i><span>Always asks you to confirm</span></div>
+    <div><i class="b">new device</i><span>Approve once with your master key (ASAX Sentinel)</span></div>
+  </div>
+  <div class="mut sm">Every other action needs a signed-in token.</div>
+
+  <details class="more">
+    <summary>Using it from a website or your own server</summary>
+    <h4>WEB / JS</h4>
+    <div class="cmd"><pre id="jsCmd">&lt;script src="/api/asax-api.js"&gt;&lt;/script&gt;
+const a = AsaxAPI.client();
+await a.login(code, role, pin);
+await a.call('tradeList');</pre><button class="cpy" data-copy-from="jsCmd">Copy</button></div>
+    <h4>REST</h4>
+    <div class="cmd"><pre id="restCmd">asax serve 8787</pre><button class="cpy" data-copy-from="restCmd">Copy</button></div>
+    <div class="mut sm" style="margin-top:6px">Point <code>finance.asax.co.ke/api</code> at it with a reverse proxy, then use:</div>
+    <div class="mut sm"><code>GET /v1/price/BTC</code> · <code>GET /v1/markets</code> · <code>GET /v1/actions</code> · <code>POST /v1/login</code> · <code>POST /v1/call/&lt;action&gt;</code></div>
+    <div class="mut sm">Send <code>Authorization: Bearer &lt;token&gt;</code>. Money actions also need <code>X-Confirm: yes</code>.</div>
+  </details>
+
+</div></details>
+  </section>
+</main>
+<script src="/asax-api.js"></script>
+<script>
+(function(){
+const A=AsaxAPI,c=A.client(),$=s=>document.querySelector(s);let sel=null,tab='curl';
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+$('#vr').textContent='SDK v'+A.VERSION;$('#cnt').textContent='('+A.catalog.length+')';
+
+/* status + public market strip */
+(async()=>{const t=performance.now();try{await c.call('ping');$('#st').innerHTML='<span class="dot on"></span>online · '+Math.round(performance.now()-t)+' ms'}catch(e){$('#st').innerHTML='<span class="dot off"></span>offline'}})();
+A.markets(['BTC','ETH','USD/KES']).then(q=>{$('#mk').innerHTML=q.filter(x=>!x.error).map(x=>'<span class="chip">'+esc(x.sym)+' <b style="color:var(--tx)">'+Number(x.price).toLocaleString('en-US',{maximumFractionDigits:2})+'</b></span>').join('')});
+
+/* sign in */
+function drawAuth(){
+  const s=c.session();
+  if(s&&s.token){$('#auth').innerHTML='<h3>SESSION</h3><div class="ok" style="margin-bottom:8px">● signed in as '+esc((s.user&&(s.user.name||s.user.code))||'user')+'</div><div class="row"><button id="lo">Sign out</button><button id="ct">Copy token</button></div>';
+    $('#lo').onclick=async()=>{await c.logout();drawAuth()};$('#ct').onclick=()=>{navigator.clipboard.writeText(s.token);$('#ct').textContent='Copied'};return}
+  $('#auth').innerHTML='<h3>SIGN IN</h3><input id="lc" placeholder="staff code" autocomplete="username" autocapitalize="off"><select id="lr"><option value="">role (enter code first)</option></select><input id="lp" type="password" inputmode="numeric" placeholder="PIN" autocomplete="current-password"><button class="go" id="li" style="width:100%">Sign in</button><div id="le" class="er" style="margin-top:6px"></div>';
+  $('#lc').onchange=async()=>{try{const lk=await c.lookup($('#lc').value.trim()),u=lk.user||lk;let r=u.roles||lk.roles||[];r=(Array.isArray(r)?r:String(r).split(/[,;]+/)).map(x=>x.trim()).filter(Boolean);$('#lr').innerHTML=r.map(x=>'<option>'+esc(x)+'</option>').join('')||'<option value="">no roles</option>'}catch(e){$('#le').textContent=e.message}};
+  const go=async()=>{$('#le').textContent='';try{try{await c.login($('#lc').value.trim(),$('#lr').value,$('#lp').value)}catch(e){if(e.code==='LOCKDOWN'&&e.sec){const k=prompt('ASAX Sentinel: approve this browser with your 6-digit master key');if(!k)throw e;await c.unlock(k);await c.login($('#lc').value.trim(),$('#lr').value,$('#lp').value)}else throw e}drawAuth()}catch(e){$('#le').textContent=e.message}};
+  $('#li').onclick=go;$('#lp').onkeydown=e=>{if(e.key==='Enter')go()};
+}
+drawAuth();
+
+/* action list */
+function list(){const q=$('#q').value.toLowerCase(),g={};A.catalog.forEach(a=>{if(!q||(a.n+' '+a.g).toLowerCase().includes(q))(g[a.g]=g[a.g]||[]).push(a)});
+  $('#list').innerHTML=Object.keys(g).map(k=>'<h4>'+esc(k.toUpperCase())+'</h4>'+g[k].map(a=>'<button class="act'+(sel&&sel.n===a.n?' on':'')+'" data-n="'+esc(a.n)+'">'+esc(a.n)+(a.u?'<i class="b p">public</i>':'')+(a.a?'<i class="b">admin</i>':'')+(A.isDanger(a.n)?'<i class="b r">money</i>':'')+'</button>').join('')).join('')||'<p class="mut">No match.</p>'}
+$('#q').oninput=list;
+$('#list').onclick=e=>{const b=e.target.closest('.act');if(!b)return;sel=A.catalog.find(a=>a.n===b.dataset.n);$('#sel').textContent=sel.n;$('#body').value='{}';
+  $('#hints').innerHTML=sel.p.length?'<span class="mut">params:</span>'+sel.p.map(p=>'<button class="hint" data-p="'+esc(p)+'">'+esc(p)+'</button>').join(''):'<span class="mut">no parameters detected</span>';list();snip()};
+$('#hints').onclick=e=>{const b=e.target.closest('.hint');if(!b)return;let o={};try{o=JSON.parse($('#body').value||'{}')}catch(x){}o[b.dataset.p]=o[b.dataset.p]||'';$('#body').value=JSON.stringify(o,null,2);snip()};
+list();
+
+/* run */
+async function show(o,t){const ok=o&&o.ok!==false;$('#out').className=ok?'':'er';$('#out').textContent=JSON.stringify(o,null,2);$('#ms').textContent=t?Math.round(performance.now()-t)+' ms':''}
+async function run(){
+  if(!sel)return show({ok:false,error:'Pick an action first.'});
+  let p;try{p=JSON.parse($('#body').value||'{}')}catch(e){return show({ok:false,error:'Params are not valid JSON: '+e.message})}
+  if(A.isDanger(sel.n)&&!confirm(sel.n+' moves money or changes accounts. Run it for real?'))return;
+  const t=performance.now();$('#out').className='mut';$('#out').textContent='running…';
+  try{try{show(await c.call(sel.n,p),t)}catch(e){if(e.code==='LOCKDOWN'&&e.sec&&sel.n!=='secUnlock'){const k=prompt('ASAX Sentinel: master key (6 digits)');if(!k)throw e;await c.unlock(k);show(await c.call(sel.n,p),t)}else throw e}}
+  catch(e){show({ok:false,code:e.code,error:e.message,sec:e.sec||undefined},t)}
+}
+$('#run').onclick=run;$('#body').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')run()};$('#body').oninput=snip;
+
+/* copy-paste snippets for every client */
+const T={curl:'curl',js:'JavaScript',cli:'Terminal / cmd',rest:'REST gateway'};
+$('#tabs').innerHTML=Object.keys(T).map(k=>'<button data-t="'+k+'">'+T[k]+'</button>').join('');
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;snip()}};
+function snip(){
+  const n=sel?sel.n:'ping';let o={};try{o=JSON.parse($('#body').value||'{}')}catch(e){}
+  const kv=Object.keys(o).map(k=>' '+k+'='+JSON.stringify(String(o[k]))).join('');
+  const S={curl:'curl -sL "'+c.base+'" \\\n  -H \'Content-Type: text/plain\' \\\n  -d \''+JSON.stringify(Object.assign({action:n,token:'YOUR_TOKEN'},o))+'\'',
+    js:'<script src="https://finance.asax.co.ke/api/asax-api.js"><\/script>\n<script>\nconst a = AsaxAPI.client();\nawait a.login("CODE", "ROLE", "PIN");\nconst r = await a.call("'+n+'", '+JSON.stringify(o)+');\n<\/script>',
+    cli:'REM Windows cmd, PowerShell, macOS, Linux:\nasax login\nasax call '+n+kv+(A.isDanger(n)?' --yes':''),
+    rest:'# start once on your server:  asax serve 8787\ncurl -X POST https://finance.asax.co.ke/api/v1/call/'+n+' \\\n  -H "Authorization: Bearer YOUR_TOKEN" \\\n  '+(A.isDanger(n)?'-H "X-Confirm: yes" \\\n  ':'')+'-d \''+JSON.stringify(o)+'\''};
+  $('#snip').textContent=S[tab];document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+}
+$('#cp').onclick=()=>{navigator.clipboard.writeText($('#snip').textContent);$('#cp').textContent='Copied';setTimeout(()=>$('#cp').textContent='Copy',1200)};
+snip();
+})();
+</script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const CMD={
+  ps:{label:'Windows PowerShell',cmd:'irm https://finance.asax.co.ke/apicli.ps1 | iex',node:'winget install -e --id OpenJS.NodeJS.LTS'},
+  cmd:{label:'Windows CMD',cmd:'curl -fsSL https://finance.asax.co.ke/apicli.cmd -o %TEMP%\\asaxapi.cmd && %TEMP%\\asaxapi.cmd',node:'winget install -e --id OpenJS.NodeJS.LTS'},
+  unix:{label:'macOS / Linux',cmd:'curl -fsSL https://finance.asax.co.ke/apicli | bash',node:'brew install node'}
+};
+function detect(){
+  const nav=navigator,raw=((nav.userAgentData&&nav.userAgentData.platform)||'')+' '+(nav.platform||'')+' '+(nav.userAgent||'');
+  if(/android/i.test(raw))return{name:'Android',os:'unix',mobile:true};
+  if(/iphone|ipad|ipod/i.test(raw))return{name:'iOS',os:'unix',mobile:true};
+  if(/win/i.test(raw))return{name:'Windows',os:'ps'};
+  if(/mac/i.test(raw))return{name:'macOS',os:'unix'};
+  if(/cros/i.test(raw))return{name:'ChromeOS',os:'unix'};
+  if(/linux|x11/i.test(raw))return{name:'Linux',os:'unix'};
+  return{name:null,os:'unix'};
+}
+const d=detect();
+function setOS(k){
+  const c=CMD[k];
+  $('#osCmd').textContent=c.cmd;
+  $('#nodeCmd').textContent=c.node;
+  $('#winTip').style.display=(k==='ps'||k==='cmd')?'':'none';
+  document.querySelectorAll('#ostabs button').forEach(b=>b.classList.toggle('on',b.dataset.os===k));
+}
+$('#osChip').textContent=d.name?('✓ detected: '+d.name+(d.mobile?' (run the commands on your computer)':'')):'couldn\u2019t detect your system, pick one';
+if(!d.name)$('#osChip').style.cssText='border-color:var(--warn);color:var(--warn)';
+$('#ostabs').onclick=e=>{const b=e.target.closest('button');if(b)setOS(b.dataset.os)};
+setOS(d.os);
+
+function copy(text,btn){
+  const done=()=>{if(!btn)return;const o=btn.dataset.o||btn.textContent;btn.dataset.o=o;if(btn.classList.contains('cpy')){btn.textContent='Copied ✓';btn.classList.add('done');setTimeout(()=>{btn.textContent=o;btn.classList.remove('done')},1400)}};
+  const fb=()=>{const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(e){}t.remove();done()};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,fb);else fb();
+}
+$('#qs').addEventListener('click',e=>{
+  const f=e.target.closest('[data-copy-from]');
+  if(f){copy($('#'+f.dataset.copyFrom).textContent,f);return}
+  const c=e.target.closest('[data-copy]');
+  if(c){copy(c.dataset.copy,c);if(!c.classList.contains('cpy')){const t=c.style.outline;c.style.outline='1px solid var(--ok)';setTimeout(()=>c.style.outline=t,500)}}
+});
+})();
+</script>
+<script>
+(function(){
+const $=s=>document.querySelector(s),btn=$('#tryLive');if(!btn)return;
+const slow=!matchMedia('(prefers-reduced-motion:reduce)').matches,wait=ms=>new Promise(r=>setTimeout(r,slow?ms:0));
+const out=$('#termOut');let busy=false;
+const esc=t=>String(t).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+const paint=(html,cur)=>{out.innerHTML=html+(cur?'<span class="cur"></span>':'')};
+btn.onclick=async()=>{
+  if(busy)return;busy=true;btn.disabled=true;btn.textContent='Running…';
+  $('#term').hidden=false;
+  const cmd='asax price BTC USD/KES';let html='<span class="pr">$</span> ';
+  for(const ch of cmd){html+=esc(ch);paint(html,true);await wait(28)}
+  html+='\n';paint(html,true);
+  const t=performance.now();
+  try{
+    const q=await window.AsaxAPI.markets(['BTC','USD/KES']);
+    await wait(250);
+    q.forEach(x=>{
+      const name=esc(x.sym).padEnd(10,' ');
+      html+=x.error?'<span style="color:var(--bad)">'+name+'unavailable</span>\n'
+        :'<span style="color:var(--mut)">'+name+'</span><span class="ok">'+Number(x.price).toLocaleString('en-US',{maximumFractionDigits:2})+'</span>\n';
+    });
+    html+='\n<span class="mut">done in '+Math.round(performance.now()-t)+' ms. Your setup will print the same.</span>\n';
+  }catch(e){
+    html+='<span class="er">could not reach the API: '+esc(e.message||e)+'</span>\n';
+  }
+  paint(html,false);btn.disabled=false;btn.textContent='▶ Run again';busy=false;
+};
+})();
+</script>
+<style>
+.tm{padding:0;overflow:hidden;border-color:#1b4a6e;box-shadow:0 0 0 1px #00e5ff14,0 18px 50px -20px #00e5ff40}
+.tm-bar{display:flex;align-items:center;gap:7px;padding:9px 14px;background:linear-gradient(180deg,#0a1a2a,#06101a);border-bottom:1px solid var(--bd);font-size:11px;color:var(--mut);letter-spacing:.12em}
+.tm-bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.tm-bar i:nth-child(1){background:#ff5d73}.tm-bar i:nth-child(2){background:#ffc04d}.tm-bar i:nth-child(3){background:#00ff9d}
+.tm-bar .t{margin-left:8px;flex:1}
+.tm-bar button{padding:2px 9px;font-size:10px;border-radius:6px}
+.tm-bar .sd{display:inline-flex;align-items:center;gap:6px}
+.tm-body{height:400px;overflow:auto;padding:12px 14px;background:radial-gradient(120% 90% at 0% 0%,#08182a 0%,#010409 60%);cursor:text;font-size:12.5px;line-height:1.55}
+.tm-body::-webkit-scrollbar{width:8px}.tm-body::-webkit-scrollbar-thumb{background:#12304a;border-radius:8px}
+.tm-out div{white-space:pre-wrap;word-break:break-word;min-height:1.55em}
+.tm-ln{display:flex;gap:8px;align-items:center}
+.tm-pr{color:var(--ok);white-space:nowrap;font-weight:700}.tm-pr b{color:var(--a);font-weight:700}.tm-pr em{color:var(--b);font-style:normal}
+.tm-in{flex:1;min-width:0;background:none!important;border:0!important;outline:0!important;margin:0!important;padding:0!important;color:var(--tx);font:inherit;caret-color:var(--a);border-radius:0}
+.tm .k{color:#7cc7ff}.tm .s{color:var(--ok)}.tm .n{color:var(--warn)}.tm .l{color:var(--b)}.tm .m{color:var(--mut)}.tm .e{color:var(--bad)}.tm .a{color:var(--a)}.tm .g{background:linear-gradient(90deg,var(--a),var(--b),var(--ok));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700}
+.tm-sp{display:inline-block;width:1.2em}
+.tm-bar{cursor:pointer;user-select:none}
+.tm-bar .chev{display:inline-block;transition:transform .2s}
+.tm.shut .chev{transform:rotate(-90deg)}
+.tm.shut .tm-body{display:none}
+.tm.shut .tm-bar{border-bottom-color:transparent}
+@media(prefers-reduced-motion:reduce){.tm-bar .chev{transition:none}}
+</style>
+<script>
+(function(){
+const A=window.AsaxAPI;if(!A)return;
+const c=A.client(),sec=document.querySelector('main > section');if(!sec)return;
+const esc=s=>String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+const card=document.createElement('div');card.className='card tm';
+card.innerHTML='<div class="tm-bar" id="tmBar" title="Click to collapse / expand"><i></i><i></i><i></i><span class="t">ASAX TERMINAL</span><span class="sd" id="tmSt"></span><button id="tmClr">clear</button><button id="tmTg" aria-expanded="true" aria-label="Collapse terminal"><span class="chev">▾</span></button></div><div class="tm-body" id="tmBody"><div class="tm-out" id="tmOut"></div><div class="tm-ln"><span class="tm-pr" id="tmPr"></span><input class="tm-in" id="tmIn" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="terminal input"></div></div>';
+sec.insertBefore(card,sec.firstChild);
+const $=s=>card.querySelector(s),out=$('#tmOut'),inp=$('#tmIn'),body=$('#tmBody');
+let hist=[],hi=0,busy=false,pend=null;
+const names=A.catalog.map(a=>a.n);
+const CMDS=['help','actions','call','price','markets','login','logout','whoami','ping','unlock','history','version','clear','echo','date'];
+function put(h,cls){const d=document.createElement('div');if(cls)d.className=cls;d.innerHTML=h;out.appendChild(d);body.scrollTop=body.scrollHeight}
+const err=t=>put(esc(t),'e'),mut=t=>put(esc(t),'m');
+function pj(o){const s=esc(JSON.stringify(o,null,2));return s.replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,(m,q,col,b)=>q?(col?'<span class="k">'+q+'</span>'+col:'<span class="s">'+q+'</span>'):b?'<span class="l">'+m+'</span>':'<span class="n">'+m+'</span>')}
+function prompt_(){const s=c.session(),u=s&&s.token?esc((s.user&&(s.user.name||s.user.code))||'user'):'guest';
+  $('#tmPr').innerHTML=pend?esc(pend.label):'<b>'+u+'</b><span class="m">@</span><em>asax</em> ›';
+  $('#tmSt').innerHTML='<span class="dot '+(s&&s.token?'on':'')+'"></span>'+(s&&s.token?'signed in':'guest');
+  inp.type=pend&&pend.mask?'password':'text'}
+function ask(label,mask){return new Promise(r=>{pend={label,mask,r};prompt_();inp.focus()})}
+function tok(s){return (s.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)||[]).map(t=>t.replace(/"([^"]*)"|'([^']*)'/g,'$1$2'))}
+function banner(){put('<span class="g">  ▄▀█ █▀ ▄▀█ ▀▄▀   █▀▀ █ █▄ █ ▄▀█ █▄ █ █▀▀ █▀▀</span>');
+  put('<span class="g">  █▀█ ▄█ █▀█ █ █   █▀  █ █ ▀█ █▀█ █ ▀█ █▄▄ ██▄</span>');
+  put('<span class="m">  terminal · SDK v'+esc(A.VERSION)+' · '+A.catalog.length+' actions · type </span><span class="a">help</span><span class="m"> to begin, </span><span class="a">Tab</span><span class="m"> to autocomplete</span>');put('')}
+const H=[['help','show this list'],['actions [filter]','list actions, e.g. actions trade'],['call <action> [k=v …|{json}] [--yes]','run any action'],['<action> [k=v …]','shortcut for call'],['price [SYM …]','live prices (default BTC ETH USD/KES)'],['ping','API latency'],['login [code]','sign in (role + PIN prompted)'],['logout','end session'],['whoami','current session'],['unlock <key>','ASAX Sentinel master key'],['history','command history'],['clear','clear screen  (Ctrl+L)']];
+const cmd={
+ help(){put('<span class="a">COMMANDS</span>');H.forEach(h=>put('  <span class="s">'+esc(h[0]).padEnd(40,' ')+'</span><span class="m">'+esc(h[1])+'</span>'));put('');put('<span class="m">  money actions ask for confirmation; add --yes to skip. ↑/↓ history · Ctrl+C cancel</span>')},
+ clear(){out.innerHTML=''},
+ echo(a){put(esc(a.join(' ')))},
+ date(){put(esc(new Date().toString()))},
+ version(){put('SDK v'+esc(A.VERSION))},
+ history(){hist.forEach((h,i)=>put('<span class="m">'+String(i+1).padStart(3,' ')+'</span>  '+esc(h)))},
+ actions(a){const q=(a[0]||'').toLowerCase();let g={};A.catalog.forEach(x=>{if(!q||(x.n+' '+x.g).toLowerCase().includes(q))(g[x.g]=g[x.g]||[]).push(x)});
+  const ks=Object.keys(g);if(!ks.length)return mut('no match');
+  ks.forEach(k=>{put('<span class="a">'+esc(k.toUpperCase())+'</span>');g[k].forEach(x=>put('  <span class="s">'+esc(x.n)+'</span>'+(x.u?' <span class="l">public</span>':'')+(x.a?' <span class="n">admin</span>':'')+(A.isDanger(x.n)?' <span class="e">money</span>':'')+(x.p.length?' <span class="m">('+esc(x.p.join(', '))+')</span>':'')))})},
+ async ping(){const t=performance.now();await c.call('ping');put('<span class="ok" style="color:var(--ok)">pong</span> <span class="m">'+Math.round(performance.now()-t)+' ms</span>')},
+ async price(a){const q=await A.markets(a.length?a.map(x=>x.toUpperCase()):['BTC','ETH','USD/KES']);q.forEach(x=>put(x.error?'<span class="e">'+esc(x.sym).padEnd(10,' ')+'unavailable</span>':'<span class="m">'+esc(x.sym).padEnd(10,' ')+'</span><span style="color:var(--ok)">'+Number(x.price).toLocaleString('en-US',{maximumFractionDigits:6})+'</span>'))},
+ async login(a){const code=a[0]||await ask('staff code: ');if(!code)return;let roles=[];
+  try{const lk=await c.lookup(code),u=lk.user||lk;let r=u.roles||lk.roles||[];roles=(Array.isArray(r)?r:String(r).split(/[,;]+/)).map(x=>x.trim()).filter(Boolean)}catch(e){return err(e.message)}
+  if(!roles.length)return err('no roles for this code');let role=roles[0];
+  if(roles.length>1){mut('roles: '+roles.join(', '));role=(await ask('role ['+roles[0]+']: '))||roles[0]}
+  const pin=await ask('PIN: ',true);
+  const go=()=>c.login(code,role,pin);
+  try{try{await go()}catch(e){if(e.code==='LOCKDOWN'&&e.sec){const k=await ask('ASAX Sentinel master key: ',true);if(!k)throw e;await c.unlock(k);await go()}else throw e}
+   const s=c.session();put('<span style="color:var(--ok)">✓ signed in as '+esc((s.user&&(s.user.name||s.user.code))||code)+'</span> <span class="m">('+esc(role)+')</span>')}catch(e){err(e.message)}},
+ async logout(){await c.logout();mut('signed out')},
+ whoami(){const s=c.session();if(!s||!s.token)return mut('guest · not signed in');put(pj(s.user||{signedIn:true}))},
+ async unlock(a){const k=a[0]||await ask('master key: ',true);if(!k)return;await c.unlock(k);put('<span style="color:var(--ok)">✓ device approved</span>')},
+ async call(a,raw){const n=a[0];if(!n)return err('usage: call <action> [key=value …] [--yes]');
+  const act=A.catalog.find(x=>x.n===n);if(!act)return err('unknown action "'+n+'". Try: actions '+n.slice(0,4));
+  let p={},yes=false;const bi=raw.indexOf('{');
+  if(bi>-1){try{p=JSON.parse(raw.slice(bi))}catch(e){return err('invalid JSON: '+e.message)}yes=/--yes|\s-y(\s|$)/.test(raw.slice(0,bi))}
+  else a.slice(1).forEach(t=>{if(t==='--yes'||t==='-y')yes=true;else if(t[0]==='@')err('@file params are CLI-only; use key=value or {json}');else{const i=t.indexOf('=');if(i>0)p[t.slice(0,i)]=t.slice(i+1)}});
+  if(A.isDanger(n)&&!yes){const r=(await ask('⚠ '+n+' moves money or changes accounts. Proceed? [y/N] ')).trim().toLowerCase();if(r!=='y'&&r!=='yes')return mut('cancelled')}
+  const t=performance.now();let res;
+  try{try{res=await c.call(n,p)}catch(e){if(e.code==='LOCKDOWN'&&e.sec&&n!=='secUnlock'){const k=await ask('ASAX Sentinel master key: ',true);if(!k)throw e;await c.unlock(k);res=await c.call(n,p)}else throw e}}
+  catch(e){put('<span class="e">✗ '+esc(e.code?e.code+': ':'')+esc(e.message)+'</span>');return}
+  put(pj(res));put('<span class="m">'+Math.round(performance.now()-t)+' ms</span>')}
+};
+async function exec(line){
+  const t=tok(line);if(!t.length)return;let name=t[0];const rest=t.slice(1);
+  if(name==='asax'||name==='asaxapi'){if(!rest.length)return cmd.help();return exec(line.replace(/^\s*\S+\s+/,''))}
+  busy=true;
+  try{
+    if(cmd[name]){await cmd[name](name==='call'?rest:rest,line.slice(line.indexOf(name)+name.length))}
+    else if(names.includes(name)){await cmd.call([name,...rest],line)}
+    else{err(name+': command not found');const s=CMDS.concat(names).filter(x=>x.startsWith(name.slice(0,2))).slice(0,5);if(s.length)mut('did you mean: '+s.join(', ')+'?')}
+  }catch(e){err(e.message||String(e))}
+  busy=false;
+}
+inp.addEventListener('keydown',async e=>{
+  if(e.key==='Enter'){const v=inp.value;inp.value='';
+    if(pend){const p=pend;pend=null;put('<span class="m">'+esc(p.label)+'</span>'+(p.mask?'':esc(v)));prompt_();p.r(v);return}
+    if(busy)return;put('<span class="tm-pr"><b>'+esc(($('#tmPr').textContent||'').replace(/\s*›$/,''))+'</b> ›</span> '+esc(v));
+    if(v.trim()){hist.push(v);}hi=hist.length;await exec(v);prompt_();inp.focus();return}
+  if(e.key==='ArrowUp'&&!pend){e.preventDefault();if(hi>0)inp.value=hist[--hi]}
+  else if(e.key==='ArrowDown'&&!pend){e.preventDefault();inp.value=hi<hist.length-1?hist[++hi]:(hi=hist.length,'')}
+  else if(e.key==='l'&&e.ctrlKey){e.preventDefault();out.innerHTML=''}
+  else if(e.key==='c'&&e.ctrlKey&&!window.getSelection().toString()){e.preventDefault();if(pend){const p=pend;pend=null;p.r('');}put('<span class="m">^C</span>');inp.value='';prompt_()}
+  else if(e.key==='Tab'&&!pend){e.preventDefault();const v=inp.value,parts=v.split(/\s+/),w=parts[parts.length-1];
+    const pool=parts.length===1?CMDS.concat(names):(parts[0]==='call'&&parts.length===2?names:[]);
+    const m=pool.filter(x=>x.toLowerCase().startsWith(w.toLowerCase()));
+    if(m.length===1){parts[parts.length-1]=m[0];inp.value=parts.join(' ')+' '}
+    else if(m.length>1){let p=m[0];m.forEach(x=>{while(!x.startsWith(p))p=p.slice(0,-1)});parts[parts.length-1]=p;inp.value=parts.join(' ');put('<span class="m">'+esc(m.slice(0,24).join('  '))+(m.length>24?' …':'')+'</span>')}}
+});
+body.addEventListener('click',()=>{if(!window.getSelection().toString())inp.focus()});
+$('#tmClr').onclick=e=>{e.stopPropagation();out.innerHTML='';if(!card.classList.contains('shut'))inp.focus()};
+function fold(shut,save){card.classList.toggle('shut',shut);const b=$('#tmTg');b.setAttribute('aria-expanded',String(!shut));b.setAttribute('aria-label',shut?'Expand terminal':'Collapse terminal');
+  if(save){try{localStorage.setItem('asax.term.shut',shut?'1':'0')}catch(x){}}
+  if(!shut){body.scrollTop=body.scrollHeight;inp.focus()}}
+$('#tmBar').onclick=e=>{if(e.target.closest('#tmClr'))return;fold(!card.classList.contains('shut'),true)};
+try{if(localStorage.getItem('asax.term.shut')==='1')fold(true,false)}catch(x){}
+banner();prompt_();
+(async()=>{try{const t=performance.now();await c.call('ping');put('<span style="color:var(--ok)">● connected</span> <span class="m">'+Math.round(performance.now()-t)+' ms</span>')}catch(e){put('<span class="e">● offline</span> <span class="m">(commands will fail until the API is reachable)</span>')}})();
+})();
+</script>
+</body></html>

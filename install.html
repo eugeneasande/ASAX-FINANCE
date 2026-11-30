@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install ASAX FINANCE API CLI</title>
+<link rel="icon" href="/asax-finance.jpeg">
+<style>
+:root{color-scheme:dark;--bg:#03060c;--card:#08121d;--bd:#12304a;--tx:#cfe9ff;--mut:#6fb9d6;--a:#00e5ff;--b:#7c4dff;--ok:#00ff9d;--bad:#ff5d73;--warn:#ffc04d}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(900px 400px at 85% -10%,#1a0f3d55,transparent),radial-gradient(800px 380px at 0% 0%,#00e5ff14,transparent),var(--bg);color:var(--tx);font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+.mono,code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+nav{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+nav b{letter-spacing:.14em;font-size:15px;background:linear-gradient(90deg,var(--a),var(--b),var(--ok));-webkit-background-clip:text;background-clip:text;color:transparent}
+nav a{color:var(--mut);text-decoration:none;font-size:13px}nav a:hover{color:var(--a)}
+nav .sp{margin-left:auto}
+.wrap{max-width:900px;margin:auto;padding:0 20px 60px}
+.hero{padding:54px 0 26px}
+.hero h1{font-size:clamp(34px,7vw,58px);line-height:1.05;letter-spacing:-.02em;font-weight:800}
+.hero h1 span{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);max-width:60ch;margin-top:14px;font-size:16px}
+.pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--bd);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--mut);margin:0 8px 8px 0}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+h2{font-size:20px;margin:42px 0 14px;display:flex;align-items:center;gap:10px}
+h2 small{font-size:12px;font-weight:400;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:-1px;position:relative;z-index:1}
+.tabs button{font:inherit;font-size:14px;cursor:pointer;background:#0b1b2b;color:var(--mut);border:1px solid var(--bd);border-bottom:0;border-radius:10px 10px 0 0;padding:9px 16px}
+.tabs button.on{background:var(--card);color:var(--a);border-color:var(--a)}
+.tabs button:focus-visible,.cp:focus-visible,.fq summary:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.panel{display:none;border:1px solid var(--bd);border-radius:0 14px 14px 14px;background:var(--card);padding:20px}
+.panel.on{display:block}
+.panel p{color:var(--mut);margin-bottom:14px;font-size:14px}
+.cmd{position:relative;background:#050c14;border:1px solid var(--bd);border-radius:10px;margin:8px 0 16px}
+.cmd pre{padding:14px 78px 14px 14px;overflow-x:auto;font-size:13px;color:var(--ok);white-space:pre}
+.cmd .lbl{position:absolute;top:-9px;left:12px;background:var(--card);padding:0 6px;font-size:11px;color:var(--mut)}
+.cp{position:absolute;top:8px;right:8px;font:inherit;font-size:12px;cursor:pointer;background:#0b1b2b;color:var(--tx);border:1px solid var(--bd);border-radius:7px;padding:5px 10px}
+.cp:hover{border-color:var(--a);color:var(--a)}.cp.done{color:var(--ok);border-color:var(--ok)}
+.steps{display:grid;gap:14px}
+.step{display:grid;grid-template-columns:34px 1fr;gap:14px}
+.step>b{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--a);color:var(--a);font-size:14px}
+.step h3{font-size:16px;margin-bottom:2px}
+.step p{color:var(--mut);font-size:14px;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.note{border-left:3px solid var(--warn);background:#ffc04d10;padding:10px 14px;border-radius:0 8px 8px 0;font-size:13.5px;margin:12px 0}
+.note.ok{border-color:var(--ok);background:#00ff9d0d}
+code{color:var(--ok);font-size:.92em}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.fq{border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;background:var(--card)}
+.fq summary{cursor:pointer;padding:12px 16px;font-weight:600;font-size:14px}
+.fq div{padding:0 16px 14px;color:var(--mut);font-size:14px}
+footer{border-top:1px solid var(--bd);padding:22px 20px;text-align:center;color:var(--mut);font-size:12px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<nav><b>ASAX FINANCE API</b><a href="#install">Install</a><a href="#start">First steps</a><a href="#more">Other ways</a><a href="#help">Help</a><a class="sp" href="/api">ASAX FINANCE API console</a></nav>
+
+<div class="wrap">
+<section class="hero">
+  <span class="pill"><i></i>ASAX FINANCE API CLI</span><span class="pill" id="osdet">detecting your system…</span>
+  <h1>Install the <span>ASAX FINANCE API</span> in one line.</h1>
+  <p>Run every ASAX FINANCE API action from your terminal. The installer sets up <code>asax</code> and your <code>asax-api</code> terminal on Windows, macOS and Linux.</p>
+</section>
+
+<h2 id="req">Before you start</h2>
+<div class="card">
+  <p>You need <b>Node.js 18 or newer</b>. Check it:</p>
+  <div class="cmd"><pre>node -v</pre><button class="cp">Copy</button></div>
+  <p style="color:var(--mut);font-size:14px">If that prints <code>v18</code> or higher, go to the installer. If not, install Node:</p>
+  <div class="grid">
+    <div class="cmd"><span class="lbl">Windows</span><pre>winget install -e --id OpenJS.NodeJS.LTS</pre><button class="cp">Copy</button></div>
+    <div class="cmd"><span class="lbl">macOS (Homebrew)</span><pre>brew install node</pre><button class="cp">Copy</button></div>
+    <div class="cmd"><span class="lbl">Ubuntu / Debian</span><pre>sudo apt update &amp;&amp; sudo apt install -y nodejs npm</pre><button class="cp">Copy</button></div>
+  </div>
+  <p style="margin:6px 0 0;color:var(--mut);font-size:13px">Close and reopen your terminal after installing Node so it is picked up.</p>
+</div>
+
+<h2 id="install">Install <small>pick your system</small></h2>
+<div class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-t="ps">Windows PowerShell</button>
+  <button role="tab" data-t="cmd">Windows CMD</button>
+  <button role="tab" data-t="nix">macOS / Linux</button>
+</div>
+
+<div class="panel" id="p-ps">
+  <p>Open <b>PowerShell</b> from the Start menu and paste:</p>
+  <div class="cmd"><span class="lbl">PowerShell</span><pre>irm https://finance.asax.co.ke/apicli.ps1 | iex</pre><button class="cp">Copy</button></div>
+  <div class="note">If scripts are blocked, run <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> once, then try again.</div>
+</div>
+
+<div class="panel" id="p-cmd">
+  <p>Open <b>Command Prompt</b> and paste this single line:</p>
+  <div class="cmd"><span class="lbl">Command Prompt</span><pre>curl -fsSL https://finance.asax.co.ke/apicli.cmd -o %TEMP%\asaxapi.cmd &amp;&amp; %TEMP%\asaxapi.cmd</pre><button class="cp">Copy</button></div>
+  <div class="note">Windows 10 and 11 include <code>curl</code>. On older versions, use the PowerShell tab.</div>
+</div>
+
+<div class="panel" id="p-nix">
+  <p>Works in macOS Terminal, Linux, WSL and Git Bash:</p>
+  <div class="cmd"><span class="lbl">bash / zsh</span><pre>curl -fsSL https://finance.asax.co.ke/apicli | bash</pre><button class="cp">Copy</button></div>
+  <div class="note ok">Restart your terminal, or run <code>source ~/.bashrc</code> (or <code>~/.zshrc</code>), if <code>asax</code> is not found right away.</div>
+</div>
+
+<h2 id="start">After installing <small>four commands to try</small></h2>
+<div class="steps">
+  <div class="step"><b>1</b><div><h3>Check the install</h3><p>Fixes common problems on its own.</p>
+    <div class="cmd"><pre>asax doctor</pre><button class="cp">Copy</button></div></div></div>
+  <div class="step"><b>2</b><div><h3>Sign in</h3><p>Enter your staff code, role and PIN. A new device is approved once with your master key (ASAX Sentinel).</p>
+    <div class="cmd"><pre>asax login</pre><button class="cp">Copy</button></div></div></div>
+  <div class="step"><b>3</b><div><h3>Get a live price</h3><p>Public, no sign-in needed.</p>
+    <div class="cmd"><pre>asax price BTC USD/KES</pre><button class="cp">Copy</button></div></div></div>
+  <div class="step"><b>4</b><div><h3>Call any action</h3><p>List them all, then run one.</p>
+    <div class="cmd"><pre>asax actions
+asax call tradeList</pre><button class="cp">Copy</button></div></div></div>
+</div>
+
+<h2>Command reference</h2>
+<div class="card" style="padding:6px 10px;overflow-x:auto">
+<table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>asax login</code></td><td>Sign in and store your token</td></tr>
+<tr><td><code>asax call &lt;action&gt; key=value</code></td><td>Run any action with parameters</td></tr>
+<tr><td><code>asax price BTC ETH USD/KES</code></td><td>Live market prices</td></tr>
+<tr><td><code>asax actions</code></td><td>List every available action</td></tr>
+<tr><td><code>asax serve 8787</code></td><td>Start the local REST gateway</td></tr>
+<tr><td><code>asax update</code></td><td>Update to the latest version</td></tr>
+<tr><td><code>asax doctor</code></td><td>Diagnose and repair your setup</td></tr>
+</table></div>
+
+<h2>Passing parameters</h2>
+<div class="card">
+  <p style="color:var(--mut);font-size:14px;margin-bottom:10px">cmd and PowerShell strip quotes from JSON, so use <code>key=value</code> pairs or a file:</p>
+  <div class="cmd"><span class="lbl">key=value</span><pre>asax call transfer to=dylan14 amount=500 --yes</pre><button class="cp">Copy</button></div>
+  <div class="cmd"><span class="lbl">from a file</span><pre>asax call transfer @params.json --yes</pre><button class="cp">Copy</button></div>
+  <div class="note">Money actions always ask for confirmation. Add <code>--yes</code> to confirm in scripts.</div>
+</div>
+
+<h2 id="more">Other ways to use it</h2>
+<div class="grid">
+  <div class="card"><h3 style="font-size:15px;margin-bottom:8px">In a web page</h3>
+    <div class="cmd"><pre>&lt;script src="/api/asax-api.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+const a = AsaxAPI.client();
+await a.login(code, role, pin);
+await a.call('tradeList');
+&lt;/script&gt;</pre><button class="cp">Copy</button></div></div>
+  <div class="card"><h3 style="font-size:15px;margin-bottom:8px">As a REST API</h3>
+    <p style="color:var(--mut);font-size:13.5px;margin-bottom:8px">Run <code>asax serve 8787</code> on your server and proxy <code>/api</code> to it.</p>
+    <div class="cmd"><pre>curl -X POST https://finance.asax.co.ke/api/v1/call/tradeList \
+  -H "Authorization: Bearer YOUR_TOKEN"</pre><button class="cp">Copy</button></div></div>
+</div>
+
+<h2 id="help">Troubleshooting</h2>
+<details class="fq"><summary>asax is not recognized or not found</summary><div>Close and reopen your terminal. If it persists, run the installer again, then <code>asax doctor</code>.</div></details>
+<details class="fq"><summary>node is not recognized</summary><div>Install Node.js 18+ using the commands at the top of this page, then open a new terminal window.</div></details>
+<details class="fq"><summary>Login says LOCKDOWN or asks for a master key</summary><div>This is ASAX Sentinel. A new device must be approved once with your 6-digit master key. After that, login works normally.</div></details>
+<details class="fq"><summary>My parameters are ignored in cmd or PowerShell</summary><div>Those shells remove quotes. Use <code>key=value</code> pairs or <code>@params.json</code>.</div></details>
+<details class="fq"><summary>How do I update?</summary><div>Run <code>asax update</code>. Or run the installer for your system again.</div></details>
+</div>
+
+<footer>Powered by ASAX CLOUD · <a href="/api" style="color:var(--a)">Open the ASAX FINANCE API console</a></footer>
+
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)},$$=function(s){return document.querySelectorAll(s)};
+function show(t){$$('.panel').forEach(function(p){p.classList.toggle('on',p.id==='p-'+t)});$$('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===t);b.setAttribute('aria-selected',b.dataset.t===t)})}
+$('#tabs').onclick=function(e){var b=e.target.closest('button');if(b)show(b.dataset.t)};
+var ua=navigator.userAgent,pf=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'';
+var os=/win/i.test(pf+ua)?'ps':'nix',name=os==='ps'?'Windows':(/mac/i.test(pf+ua)?'macOS':'Linux');
+$('#osdet').textContent='Detected: '+name;show(os);
+document.addEventListener('click',function(e){var b=e.target.closest('.cp');if(!b)return;
+  var t=b.parentNode.querySelector('pre').textContent;
+  var done=function(){b.textContent='Copied';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1400)};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,fb)}else fb();
+  function fb(){var x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();try{document.execCommand('copy');done()}catch(_){}x.remove()}
+});
+})();
+</script>
+</body></html>
