@@ -41,6 +41,7 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;
 .hero h1{font-size:26px;font-weight:700;letter-spacing:-.03em;margin:4px 0}
 .prov{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
 .prov button{text-align:left;padding:14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--rim);transition:all .25s var(--ease)}
+.prov button:last-child:nth-child(odd){grid-column:1/-1}
 .prov button b{display:block;font-size:15px}.prov button small{color:var(--text-3);font-size:12px;line-height:1.35;display:block;margin-top:2px}
 .prov button.on{background:rgba(244,246,251,.09);border-color:var(--lumen);box-shadow:0 0 0 3px rgba(244,246,251,.08)}
 .tx{display:flex;align-items:center;gap:13px;padding:13px 4px;border-top:1px solid rgba(255,255,255,.06);width:100%;text-align:left}.tx:first-child{border-top:0}
@@ -81,7 +82,7 @@ const hist = () => { try { return JSON.parse(LS.getItem(HK)) || []; } catch (e) 
 const saveHist = a => LS.setItem(HK, JSON.stringify(a.slice(0, 100)));
 const ico = { pay: '<path d="M4 12h13M13 6l6 6-6 6"/>', act: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>' };
 const svg = n => `<svg class="i" viewBox="0 0 24 24">${ico[n]}</svg>`;
-const PROV = { paystack: ['Paystack', 'Card · M-Pesa'], pesapal: ['Pesapal', 'M-Pesa · Airtel · Card'] };
+const PROV = { mpesa: ['M-Pesa prompt', 'Enter a number, approve on your phone'], paystack: ['Paystack', 'Card · M-Pesa'], pesapal: ['Pesapal', 'M-Pesa · Airtel · Card'] };
 let tT; function toast(m) { const t = $('#toast'); t.textContent = m; requestAnimationFrame(() => t.classList.add('show')); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('show'), 3200); }
 
 async function api(action, params = {}) {
@@ -114,7 +115,7 @@ function vPay() {
   <label class="field"><span class="mono">Amount (KES)</span><input class="in amt" id="amt" inputmode="decimal" placeholder="0.00"></label>
   <label class="field"><span class="mono">Full name</span><input class="in" id="nm" autocomplete="name" value="${esc(f.name)}" placeholder="Your name"></label>
   <label class="field"><span class="mono">Email</span><input class="in" id="em" type="email" autocomplete="email" autocapitalize="none" value="${esc(f.email)}" placeholder="name@example.com"></label>
-  <label class="field"><span class="mono">Phone (optional)</span><input class="in" id="ph" inputmode="tel" autocomplete="tel" value="${esc(f.phone)}" placeholder="0712 345 678"></label>
+  <label class="field"><span class="mono">${S.prov === 'mpesa' ? 'M-Pesa number' : 'Phone (optional)'}</span><input class="in" id="ph" inputmode="tel" autocomplete="tel" value="${esc(f.phone)}" placeholder="0712 345 678"></label>
   <label class="field"><span class="mono">Note (optional)</span><input class="in" id="nt" maxlength="80" placeholder="What is it for?"></label>
   <div class="dim" style="font-size:12px;margin-bottom:14px">Limit KES ${L.min} to KES ${(+L.max).toLocaleString()} per payment · You are redirected to the gateway to complete payment</div>
   <div class="err hide" id="perr"></div><button class="btn pri" id="go">Review payment</button></div>
@@ -141,10 +142,14 @@ function bind() {
   $('#go').onclick = () => {
     perr(''); keep(); const amt = parseFloat(am.value), f = S.form, L = S.cfg.limits;
     if (!(amt >= L.min) || amt > L.max) return perr(`Amount must be between KES ${L.min} and KES ${(+L.max).toLocaleString()}.`);
-    if (!f.name) return perr('Enter your name.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return perr('Enter a valid email address.');
+    const stk = S.prov === 'mpesa';
+    if (stk) { if (!/^(254|0)?[17]\d{8}$/.test(f.phone.replace(/\D/g, ''))) return perr('Enter a valid Safaricom number, e.g. 0712 345 678.'); }
+    else {
+      if (!f.name) return perr('Enter your name.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return perr('Enter a valid email address.');
+    }
     const v = sheet(`<div class="av" style="margin:0 auto 10px;width:56px;height:56px;font-size:20px">${esc(PROV[S.prov][0][0])}</div><div style="font-weight:600;font-size:17px">${PROV[S.prov][0]}</div><div class="dim" style="font-size:13px">${PROV[S.prov][1]}</div>
-      <div style="font-size:36px;font-weight:600;margin:14px 0 4px;letter-spacing:-.02em">${kes(amt)}</div><div class="dim" style="font-size:12px;margin-bottom:18px">${esc(f.email)}</div>
+      <div style="font-size:36px;font-weight:600;margin:14px 0 4px;letter-spacing:-.02em">${kes(amt)}</div><div class="dim" style="font-size:12px;margin-bottom:18px">${esc(stk ? f.phone : f.email)}</div>
       <div class="row"><button class="btn ghost" id="cx">Cancel</button><button class="btn pri" id="ok">Pay now</button></div>`);
     $('#cx', v).onclick = closeSheet;
     $('#ok', v).onclick = async () => {
@@ -152,6 +157,7 @@ function bind() {
       try {
         const r = await api('init', { provider: S.prov, amount: amt, name: f.name, email: f.email, phone: f.phone, note: $('#nt').value.trim() });
         upsert({ ref: r.ref, provider: S.prov, amount: amt, status: 'PENDING', note: $('#nt').value.trim(), created: Date.now() });
+        if (r.prompt) return waitPrompt(r.ref, f.phone);
         location.href = r.url;
       } catch (e) { closeSheet(); perr(e.message); }
     };
@@ -162,6 +168,15 @@ async function refreshPending() {
   const p = hist().filter(x => x.status === 'PENDING'); if (!p.length) return toast('Nothing pending');
   for (const x of p) { try { upsert((await api('status', { ref: x.ref })).payment); } catch (e) { } }
   render(); toast('Updated');
+}
+
+async function waitPrompt(ref, phone) {
+  const v = sheet(`<div style="padding:10px 0 6px"><span class="spin" style="width:34px;height:34px"></span><div style="font-weight:600;font-size:18px;margin-top:16px">Check your phone</div><div class="muted" style="font-size:13px;margin-top:4px">Enter your M-Pesa PIN on ${esc(phone)} to approve.</div><div class="dim" style="font-size:12px;margin-top:14px">Waiting for confirmation…</div></div>`);
+  for (let i = 0; i < 40 && document.body.contains(v); i++) {
+    await new Promise(z => setTimeout(z, 3000)); if (!document.body.contains(v)) return;
+    try { const p = (await api('status', { ref })).payment; upsert(p); if (p.status !== 'PENDING') { receipt(p); S.tab = 'act'; render(); return; } } catch (e) { }
+  }
+  if (document.body.contains(v)) { closeSheet(); toast('Still waiting. Check Activity shortly.'); S.tab = 'act'; render(); }
 }
 
 /* ---------- return from gateway ---------- */
