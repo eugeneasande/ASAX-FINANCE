@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ASAX PAY</title>
+<meta name="theme-color" content="#0c0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/jpeg" href="asax-pay.jpeg">
+<link rel="apple-touch-icon" href="asax-pay.jpeg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--void:#0c0d10;--rim:rgba(255,255,255,.09);--rim-hi:rgba(255,255,255,.16);--text:#eceef2;--text-2:#a3a8b5;--text-3:#6c7280;--lumen:#f4f6fb;--danger:#ff8a8a;--ok:#9be6b4;--warn:#f5c542;
+--grad:radial-gradient(120% 90% at 50% 120%,rgba(255,255,255,.075),transparent 62%),linear-gradient(180deg,#171920,#121318);--ease:cubic-bezier(.15,.83,.66,1);--spring:cubic-bezier(.34,1.4,.5,1);
+--shadow:0 1px 0 rgba(255,255,255,.05) inset,0 24px 60px -24px rgba(0,0,0,.8);--sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{color-scheme:dark}
+body{background:var(--void);color:var(--text);font:400 15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden;letter-spacing:-.005em}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(60% 40% at 50% -10%,rgba(255,255,255,.07),transparent 70%),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/56px 56px,linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/56px 56px;-webkit-mask-image:linear-gradient(#000,transparent 85%);mask-image:linear-gradient(#000,transparent 85%);pointer-events:none;z-index:0}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-3)}
+.app{position:relative;z-index:1;max-width:520px;margin:0 auto;min-height:100vh;padding:calc(14px + env(safe-area-inset-top,0px)) 18px calc(104px + env(safe-area-inset-bottom,0px))}
+.hide{display:none!important}.dim{color:var(--text-3)}.muted{color:var(--text-2)}.sp{flex:1}.row{display:flex;align-items:center;gap:12px}
+.card{background:var(--grad);border:1px solid var(--rim);border-radius:22px;box-shadow:var(--shadow);padding:18px}.card+.card{margin-top:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 22px;border-radius:16px;font-weight:600;font-size:15px;transition:transform .2s var(--ease),opacity .2s;width:100%}
+.btn:active{transform:scale(.97)}.btn.pri{background:var(--lumen);color:#0c0d10;box-shadow:0 0 0 1px rgba(255,255,255,.4) inset,0 14px 34px -14px rgba(244,246,251,.5)}
+.btn.ghost{background:rgba(255,255,255,.05);border:1px solid var(--rim)}.btn[disabled]{opacity:.4;pointer-events:none}
+.field{display:block;margin-bottom:14px}.field>span{display:block;margin-bottom:6px}
+.in{width:100%;height:50px;border-radius:14px;border:1px solid var(--rim);background:rgba(0,0,0,.35);padding:0 16px;outline:none;transition:border-color .2s,box-shadow .2s}
+.in:focus{border-color:var(--rim-hi);box-shadow:0 0 0 4px rgba(255,255,255,.05)}
+.amt{font-size:40px;font-weight:600;height:74px;text-align:center;letter-spacing:-.02em}
+.err{color:var(--danger);font-size:13px;margin:0 0 12px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font:600 10px var(--mono);letter-spacing:.1em;border:1px solid var(--rim-hi)}
+.pill.ok{color:var(--ok);border-color:rgba(155,230,180,.4);background:rgba(155,230,180,.08)}.pill.warn{color:var(--warn);border-color:rgba(245,197,66,.4);background:rgba(245,197,66,.08)}.pill.bad{color:var(--danger);border-color:rgba(255,138,138,.4);background:rgba(255,138,138,.08)}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}.logo{width:40px;height:40px;border-radius:12px;object-fit:cover;box-shadow:0 0 0 1px var(--rim-hi)}
+.hero{position:relative;overflow:hidden;text-align:center;padding:26px 18px}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.07) 50%,transparent 60%) -150% 0/60% 100% no-repeat;animation:sheen 5s 1s ease-in-out infinite;pointer-events:none}
+@keyframes sheen{to{background-position:260% 0}}
+.hero h1{font-size:26px;font-weight:700;letter-spacing:-.03em;margin:4px 0}
+.prov{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.prov button{text-align:left;padding:14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--rim);transition:all .25s var(--ease)}
+.prov button b{display:block;font-size:15px}.prov button small{color:var(--text-3);font-size:12px;line-height:1.35;display:block;margin-top:2px}
+.prov button.on{background:rgba(244,246,251,.09);border-color:var(--lumen);box-shadow:0 0 0 3px rgba(244,246,251,.08)}
+.tx{display:flex;align-items:center;gap:13px;padding:13px 4px;border-top:1px solid rgba(255,255,255,.06);width:100%;text-align:left}.tx:first-child{border-top:0}
+.av{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid var(--rim);flex:none;font-weight:600}
+.tx .t{font-weight:500;font-size:14px}.tx .s{font-size:12px;color:var(--text-3)}.tx .a{margin-left:auto;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{text-align:center;color:var(--text-3);padding:26px 10px;font-size:14px}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;width:calc(100% - 28px);max-width:492px;display:grid;grid-template-columns:1fr 1fr;padding:7px;border-radius:26px;background:rgba(10,11,14,.82);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid var(--rim-hi);box-shadow:0 24px 60px -12px #000}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0;border-radius:19px;color:var(--text-3);font-size:10.5px;font-weight:500;transition:all .25s var(--ease)}.nav button.on{color:#0c0d10;background:var(--lumen)}
+svg.i{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:200;display:flex;align-items:flex-end;justify-content:center;animation:fade .25s}
+.sheet{width:100%;max-width:520px;background:#111318;border:1px solid var(--rim-hi);border-bottom:0;border-radius:28px 28px 0 0;padding:14px 22px calc(26px + env(safe-area-inset-bottom,0px));animation:up .35s var(--spring);max-height:92vh;overflow:auto;text-align:center}
+.grab{width:42px;height:4px;border-radius:4px;background:var(--rim-hi);margin:0 auto 18px}
+@keyframes up{from{transform:translateY(60%);opacity:0}}@keyframes fade{from{opacity:0}}
+.tick{width:84px;height:84px;margin:6px auto 14px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(150deg,var(--ok),#3b7a52);box-shadow:0 0 50px -6px rgba(155,230,180,.6),inset 0 1px 0 rgba(255,255,255,.5);animation:pop .6s var(--spring)}
+.tick.bad{background:linear-gradient(150deg,var(--danger),#8a3a3a);box-shadow:0 0 50px -6px rgba(255,138,138,.5)}
+.tick svg{width:40px;height:40px;stroke:#06100a;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .5s .25s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes pop{from{transform:scale(.1) rotate(-50deg)}}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid rgba(255,255,255,.06);font-size:14px;text-align:left}.kv span:first-child{color:var(--text-3)}.kv span:last-child{text-align:right;word-break:break-word}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:var(--lumen);animation:sp .8s linear infinite;display:inline-block}@keyframes sp{to{transform:rotate(360deg)}}
+.chips{display:flex;gap:8px;margin-bottom:14px;overflow:auto}.chips button{padding:8px 16px;border-radius:999px;border:1px solid var(--rim);font-size:13px;font-weight:500;color:var(--text-2);white-space:nowrap}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translate(-50%,-140%);z-index:500;background:#000;border:1px solid var(--rim-hi);border-radius:999px;padding:11px 20px;font-size:13.5px;font-weight:500;max-width:92vw;box-shadow:0 22px 50px -10px #000;transition:transform .5s var(--spring)}#toast.show{transform:translate(-50%,0)}
+.fade{animation:fadein .35s var(--ease)}@keyframes fadein{from{opacity:0;transform:translateY(8px)}}
+</style>
+</head>
+<body>
+<div id="toast"></div><div class="app" id="app"></div>
+<nav class="nav" id="nav"></nav><div id="layer"></div>
+<script>
+/* ================= ASAX PAY v2 ================= */
+const API = 'https://script.google.com/macros/s/AKfycbwEKD4M2Sdd_k-s_FElJGQQP1KPxP3mUk1TnD1Ars6cuta0yyzZOw2eVnp1aRzTmjPa/exec';   // deploy Code.gs, paste the /exec URL here
+const LOGO = 'asax-pay.jpeg', LS = window.localStorage, HK = 'asaxpay2_hist';
+const S = { tab: 'pay', prov: 'paystack', busy: false, cfg: { limits: { min: 10, max: 250000 }, providers: {} }, form: { name: LS.getItem('asaxpay2_name') || '', email: LS.getItem('asaxpay2_email') || '', phone: LS.getItem('asaxpay2_phone') || '' } };
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const kes = n => 'KES ' + (Number(n) || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const when = t => new Date(Number(t)).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
+const hist = () => { try { return JSON.parse(LS.getItem(HK)) || []; } catch (e) { return []; } };
+const saveHist = a => LS.setItem(HK, JSON.stringify(a.slice(0, 100)));
+const ico = { pay: '<path d="M4 12h13M13 6l6 6-6 6"/>', act: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>' };
+const svg = n => `<svg class="i" viewBox="0 0 24 24">${ico[n]}</svg>`;
+const PROV = { paystack: ['Paystack', 'Card · M-Pesa'], pesapal: ['Pesapal', 'M-Pesa · Airtel · Card'] };
+let tT; function toast(m) { const t = $('#toast'); t.textContent = m; requestAnimationFrame(() => t.classList.add('show')); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('show'), 3200); }
+
+async function api(action, params = {}) {
+  let j; try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action }, params)) }); j = await r.json(); }
+  catch (e) { throw new Error('No connection. Check your internet and try again.'); }
+  if (!j.ok) throw new Error(j.error || 'Something went wrong.'); return j;
+}
+function sheet(html) { closeSheet(); const v = document.createElement('div'); v.className = 'veil'; v.id = 'veil'; v.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`; v.onclick = e => { if (e.target === v) closeSheet(); }; $('#layer').appendChild(v); return v; }
+function closeSheet() { const v = $('#veil'); if (v) v.remove(); }
+function receipt(p) {
+  const ok = p.status === 'SUCCESS', pend = p.status === 'PENDING';
+  const v = sheet(`<div class="tick ${ok ? '' : 'bad'}" ${pend ? 'style="background:linear-gradient(150deg,var(--warn),#8a6a10)"' : ''}>${ok ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : pend ? '<svg viewBox="0 0 24 24" style="stroke:#1a1203"><path d="M12 7v5l3 2"/></svg>' : '<svg viewBox="0 0 24 24" style="stroke:#1a0707"><path d="M6 6l12 12M18 6L6 18"/></svg>'}</div>
+  <div style="font-size:18px;font-weight:600">${ok ? 'Payment successful' : pend ? 'Payment pending' : 'Payment failed'}</div>
+  <div style="font-size:34px;font-weight:600;margin:4px 0 12px;letter-spacing:-.02em">${kes(p.amount)}</div>
+  <div style="margin:10px 0 18px">${[['Method', PROV[p.provider] ? PROV[p.provider][0] : p.provider], ['Reference', p.ref], ['Date', when(p.created)], ['Status', p.status]].concat(p.note ? [['Note', p.note]] : []).map(r => `<div class="kv"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
+  <div class="row"><button class="btn ghost" id="rs">Share</button><button class="btn pri" id="rd">Done</button></div>`);
+  $('#rd', v).onclick = closeSheet;
+  $('#rs', v).onclick = () => { const t = `ASAX PAY receipt: ${kes(p.amount)} via ${p.provider}. Ref ${p.ref}. ${p.status}.`; if (navigator.share) navigator.share({ title: 'ASAX PAY receipt', text: t }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(t); toast('Receipt copied'); } };
+}
+function upsert(p) { const a = hist(), i = a.findIndex(x => x.ref === p.ref); if (i > -1) a[i] = Object.assign(a[i], p); else a.unshift(p); saveHist(a); }
+
+/* ---------- views ---------- */
+function head(t) { return `<div class="top"><img class="logo" src="${LOGO}" alt=""><div><div style="font-weight:700;font-size:17px;letter-spacing:-.02em">${t}</div><div class="mono" style="font-size:10px">ASAX PAY</div></div></div>`; }
+function vPay() {
+  const f = S.form, L = S.cfg.limits;
+  return `<div class="fade">${head('Pay')}
+  <div class="card hero"><div class="mono">Secure checkout</div><h1>Pay with ASAX PAY</h1><p class="muted" style="font-size:14px">Cards, M-Pesa and mobile money through trusted gateways.</p></div>
+  <div class="card" style="margin-top:14px"><div class="mono" style="margin-bottom:10px">Payment method</div>
+  <div class="prov">${Object.keys(PROV).map(k => `<button data-p="${k}" class="${S.prov === k ? 'on' : ''}"><b>${PROV[k][0]}</b><small>${PROV[k][1]}</small></button>`).join('')}</div>
+  <label class="field"><span class="mono">Amount (KES)</span><input class="in amt" id="amt" inputmode="decimal" placeholder="0.00"></label>
+  <label class="field"><span class="mono">Full name</span><input class="in" id="nm" autocomplete="name" value="${esc(f.name)}" placeholder="Your name"></label>
+  <label class="field"><span class="mono">Email</span><input class="in" id="em" type="email" autocomplete="email" autocapitalize="none" value="${esc(f.email)}" placeholder="name@example.com"></label>
+  <label class="field"><span class="mono">Phone (optional)</span><input class="in" id="ph" inputmode="tel" autocomplete="tel" value="${esc(f.phone)}" placeholder="0712 345 678"></label>
+  <label class="field"><span class="mono">Note (optional)</span><input class="in" id="nt" maxlength="80" placeholder="What is it for?"></label>
+  <div class="dim" style="font-size:12px;margin-bottom:14px">Limit KES ${L.min} to KES ${(+L.max).toLocaleString()} per payment · You are redirected to the gateway to complete payment</div>
+  <div class="err hide" id="perr"></div><button class="btn pri" id="go">Review payment</button></div>
+  <p class="dim" style="text-align:center;font-size:12px;margin-top:18px">Secured by Paystack and Pesapal<br>Powered by ASAX CLOUD</p></div>`;
+}
+function vAct() {
+  const a = hist(), cl = s => s === 'SUCCESS' ? 'ok' : s === 'PENDING' ? 'warn' : 'bad';
+  return `<div class="fade">${head('Activity')}<div class="chips"><button id="rf">Refresh pending</button></div>
+  <div class="card" style="padding:8px 16px">${a.length ? a.map((p, i) => `<button class="tx" data-t="${i}"><div class="av">${esc((PROV[p.provider] || ['?'])[0][0])}</div><div style="min-width:0"><div class="t">${esc(p.note || 'Payment')}</div><div class="s">${esc(PROV[p.provider] ? PROV[p.provider][0] : '')} · ${when(p.created)}</div></div><div class="a">${kes(p.amount)}<div style="margin-top:3px"><span class="pill ${cl(p.status)}">${esc(p.status)}</span></div></div></button>`).join('') : '<div class="empty">No payments yet on this device.</div>'}</div></div>`;
+}
+function render() {
+  $('#nav').innerHTML = [['pay', 'Pay'], ['act', 'Activity']].map(t => `<button data-n="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${svg(t[0])}<span>${t[1]}</span></button>`).join('');
+  $('#nav').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { S.tab = b.dataset.n; render(); scrollTo(0, 0); } };
+  $('#app').innerHTML = S.tab === 'pay' ? vPay() : vAct(); bind();
+}
+function bind() {
+  if (S.tab === 'act') {
+    document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => receipt(hist()[+b.dataset.t]));
+    $('#rf').onclick = refreshPending; return;
+  }
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { keep(); S.prov = b.dataset.p; render(); });
+  const am = $('#amt'); am.addEventListener('input', () => { am.value = am.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); });
+  const perr = m => { const e = $('#perr'); e.textContent = m || ''; e.classList.toggle('hide', !m); };
+  $('#go').onclick = () => {
+    perr(''); keep(); const amt = parseFloat(am.value), f = S.form, L = S.cfg.limits;
+    if (!(amt >= L.min) || amt > L.max) return perr(`Amount must be between KES ${L.min} and KES ${(+L.max).toLocaleString()}.`);
+    if (!f.name) return perr('Enter your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return perr('Enter a valid email address.');
+    const v = sheet(`<div class="av" style="margin:0 auto 10px;width:56px;height:56px;font-size:20px">${esc(PROV[S.prov][0][0])}</div><div style="font-weight:600;font-size:17px">${PROV[S.prov][0]}</div><div class="dim" style="font-size:13px">${PROV[S.prov][1]}</div>
+      <div style="font-size:36px;font-weight:600;margin:14px 0 4px;letter-spacing:-.02em">${kes(amt)}</div><div class="dim" style="font-size:12px;margin-bottom:18px">${esc(f.email)}</div>
+      <div class="row"><button class="btn ghost" id="cx">Cancel</button><button class="btn pri" id="ok">Pay now</button></div>`);
+    $('#cx', v).onclick = closeSheet;
+    $('#ok', v).onclick = async () => {
+      const b = $('#ok', v); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+      try {
+        const r = await api('init', { provider: S.prov, amount: amt, name: f.name, email: f.email, phone: f.phone, note: $('#nt').value.trim() });
+        upsert({ ref: r.ref, provider: S.prov, amount: amt, status: 'PENDING', note: $('#nt').value.trim(), created: Date.now() });
+        location.href = r.url;
+      } catch (e) { closeSheet(); perr(e.message); }
+    };
+  };
+}
+function keep() { const g = id => ($(id) ? $(id).value.trim() : ''); const f = S.form; f.name = g('#nm') || f.name; f.email = g('#em') || f.email; f.phone = g('#ph') || f.phone; LS.setItem('asaxpay2_name', f.name); LS.setItem('asaxpay2_email', f.email); LS.setItem('asaxpay2_phone', f.phone); }
+async function refreshPending() {
+  const p = hist().filter(x => x.status === 'PENDING'); if (!p.length) return toast('Nothing pending');
+  for (const x of p) { try { upsert((await api('status', { ref: x.ref })).payment); } catch (e) { } }
+  render(); toast('Updated');
+}
+
+/* ---------- return from gateway ---------- */
+async function handleReturn() {
+  const q = new URLSearchParams(location.search), ref = q.get('OrderMerchantReference') || q.get('reference') || q.get('trxref');
+  if (!ref) return; history.replaceState(null, '', location.pathname);
+  const v = sheet('<div style="padding:24px 0"><span class="spin" style="width:34px;height:34px"></span><div style="font-weight:600;font-size:18px;margin-top:16px">Confirming payment…</div></div>');
+  let p = null;
+  for (let i = 0; i < 6; i++) {
+    try { p = (await api('status', { ref })).payment; upsert(p); if (p.status !== 'PENDING') break; } catch (e) { break; }
+    await new Promise(z => setTimeout(z, 2500));
+  }
+  if (p) { receipt(p); S.tab = 'act'; render(); } else { closeSheet(); toast('Could not confirm yet. Check Activity shortly.'); }
+}
+
+/* ---------- boot ---------- */
+render(); handleReturn();
+api('config').then(r => { S.cfg = r; if (S.tab === 'pay' && !$('#veil') && !(document.activeElement && /INPUT/.test(document.activeElement.tagName))) render(); }).catch(() => { });
+</script>
+</body>
+</html>
