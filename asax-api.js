@@ -148,12 +148,192 @@ async function update() {
   fs.writeFileSync(__filename, src); console.log(m[1] === VERSION ? 'reinstalled v' + VERSION : 'updated v' + VERSION + ' -> v' + m[1]);
 }
 
+/* ---------- full-screen terminal UI  (run asaxapi with no arguments, or: asaxapi menu) ---------- */
+async function tui() {
+  const out = process.stdout, inp = process.stdin;
+  if (!out.isTTY || !inp.isTTY) throw new Error('the menu needs an interactive terminal. Try: asaxapi help');
+  const c = client();
+  const col = n => s => '\x1b[38;5;' + n + 'm' + s + '\x1b[39m';
+  const bl = col(75), pu = col(141), gy = col(247), dm = col(240), gn = col(78), rd = col(203), am = col(179), cy = col(80);
+  const bd = s => '\x1b[1m' + s + '\x1b[22m';
+  const vis = s => s.replace(/\x1b\[[0-9;]*m/g, '');
+  const clip = (s, w) => { if (vis(s).length <= w) return s; let o = '', n = 0, i = 0; const re = /\x1b\[[0-9;]*m/y; while (i < s.length) { re.lastIndex = i; const m = re.exec(s); if (m) { o += m[0]; i += m[0].length; continue; } if (n >= w - 1) break; o += s[i++]; n++; } return o + '…\x1b[0m'; };
+  const fmt = n => n == null ? '—' : n >= 1000 ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : n >= 1 ? n.toFixed(2) : n.toPrecision(4);
+  const chg = x => x == null ? '' : x >= 0 ? gn('▲ +' + x.toFixed(2) + '%') : rd('▼ ' + x.toFixed(2) + '%');
+  const SEP = () => '  ' + dm('─'.repeat(Math.max(0, out.columns - 4)));
+
+  /* logo: pixel letters packed into half-blocks, blue to purple */
+  const GL = { A: [' ▄▄▄ ', '█▀▀▀█', '█   █'], S: ['▄████', '▀███▄', '████▀'], X: ['▀▄ ▄▀', '  █  ', '▄▀ ▀▄'] };
+  const LOGO = () => { const ramp = [33, 39, 75, 111, 141, 177], R = ['', '', '']; for (let li = 0; li < 4; li++) { const g = GL['ASAX'[li]]; for (let r = 0; r < 3; r++) { let s = ''; for (let x = 0; x < 5; x++) { const ch = g[r][x]; s += ch === ' ' ? '  ' : '\x1b[38;5;' + ramp[Math.min(5, Math.floor((li * 5 + x) / 20 * 6))] + 'm' + ch + ch + '\x1b[39m'; } R[r] += s + '  '; } } return R; };
+
+  /* screen + keys */
+  const S = { cur: 0, top: 0, open: new Set(['MARKETS']), filter: '', tick: [], note: null };
+  let scr = () => [], ovl = null;
+  const draw = L => { const r = out.rows, w = out.columns; let s = ''; for (let i = 0; i < r; i++) s += '\x1b[' + (i + 1) + ';1H' + clip(L[i] || '', w) + '\x1b[0m\x1b[K'; out.write(s); };
+  const redraw = () => { try { draw(ovl ? ovl(scr()) : scr()); } catch (e) {} };
+  const Q = [], W = [];
+  const NAMES = { '\x1b[A': 'up', '\x1b[B': 'down', '\x1b[C': 'right', '\x1b[D': 'left', '\r': 'enter', '\n': 'enter', '\x7f': 'bs', '\b': 'bs', '\x1b': 'esc', '\x1b[5~': 'pgup', '\x1b[6~': 'pgdn', '\x1b[H': 'home', '\x1b[1~': 'home', '\x1b[F': 'end', '\x1b[4~': 'end', '\t': 'tab' };
+  const nm = k => NAMES[k] || k;
+  let done;
+  const cleanup = () => { clearInterval(clk); clearInterval(tk); try { inp.setRawMode(false); } catch (e) {} inp.pause(); inp.removeListener('data', onData); out.write('\x1b[?25h\x1b[?1049l'); };
+  const onData = d => { (String(d).match(/\x1b\[[0-9;]*[~A-Za-z]|\x1b[\s\S]?|[\s\S]/gu) || []).forEach(k => { if (k === '\x03') { cleanup(); process.exit(0); } W.length ? W.shift()(k) : Q.push(k); }); };
+  const key = () => Q.length ? Promise.resolve(Q.shift()) : new Promise(r => W.push(r));
+  const note = (t, f) => { S.note = { t, f: f || gn, at: Date.now() }; };
+
+  const page = (title, body, hint) => { const r = out.rows, L = ['  ' + bl(bd('ASAX API')) + dm('  ›  ') + bd(title), SEP()]; body.forEach(x => L.push(x)); while (L.length < r - 2) L.push(''); L.length = r - 2; L.push(SEP(), '  ' + dm(hint || '')); return L; };
+  async function line(label, o) {
+    o = o || {}; let v = o.init || '';
+    ovl = L => { const r = out.rows, A = L.slice(); while (A.length < r) A.push(''); A[r - 3] = SEP(); A[r - 2] = '  ' + bl(label) + ' ' + (o.hidden ? '•'.repeat(v.length) : v) + '\x1b[7m \x1b[27m'; A[r - 1] = '  ' + dm(o.hint || 'Enter confirm · Esc cancel'); return A; };
+    try { for (;;) { redraw(); const k = await key(), n = nm(k); if (n === 'enter') return v; if (n === 'esc') return null; if (n === 'bs') v = v.slice(0, -1); else if (k === '\x15') v = ''; else if (k.length === 1 && k >= ' ') v += k; } } finally { ovl = null; }
+  }
+  async function choose(title, opts) {
+    let i = 0; scr = () => page(title, [''].concat(opts.map((o, j) => '  ' + (j === i ? bl('❯ ') + bd(o) : '  ' + gy(o)))), '↑↓ move · Enter select · Esc cancel');
+    for (;;) { redraw(); const n = nm(await key()); if (n === 'up') i = Math.max(0, i - 1); else if (n === 'down') i = Math.min(opts.length - 1, i + 1); else if (n === 'enter') return i; else if (n === 'esc' || n === 'left') return -1; }
+  }
+  const cj = l => l.replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, (m, s, k, b) => s ? (k ? bl(s) + k : gn(s)) : b ? pu(m) : am(m));
+  async function view(title, lines, foot) {
+    let top = 0;
+    scr = () => { const h = Math.max(3, out.rows - 4); top = Math.max(0, Math.min(top, Math.max(0, lines.length - h))); return page(title, lines.slice(top, top + h).map(l => '  ' + l), (foot ? foot + '   ' : '') + '↑↓ PgUp PgDn scroll · q back' + (lines.length > h ? '   ' + (top + 1) + '–' + Math.min(lines.length, top + h) + ' of ' + lines.length : '')); };
+    for (;;) { redraw(); const n = nm(await key()), h = Math.max(3, out.rows - 4); if (n === 'up' || n === 'k') top--; else if (n === 'down' || n === 'j') top++; else if (n === 'pgup') top -= h - 1; else if (n === 'pgdn' || n === ' ') top += h - 1; else if (n === 'home') top = 0; else if (n === 'end') top = 1e9; else if (n === 'q' || n === 'esc' || n === 'left' || n === 'enter') return; }
+  }
+  async function busy(label, fn) {
+    let i = 0; const f = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', prev = scr; scr = () => page(label, ['', '  ' + cy(f[i % 10]) + ' ' + gy('Contacting ASAX Cloud…')], 'Ctrl-C quits'); const t = setInterval(() => { i++; redraw(); }, 90);
+    try { return await fn(); } finally { clearInterval(t); scr = prev; }
+  }
+  async function callAction(a, p) { try { return await c.call(a, p); } catch (e) { if (e.code === 'LOCKDOWN' && e.sec && a !== 'secUnlock') { const k = await line('ASAX Sentinel master key', { hidden: 1, hint: 'Approve this device with your 6-digit key · Esc cancel' }); if (!k) throw e; await c.unlock(k); return c.call(a, p); } throw e; } }
+  const showErr = (t, e) => view(t, [rd(e.message || String(e)), e.code && e.code !== 'ERR' ? dm('[' + e.code + ']') : '', e.code === 'AUTH' ? '' : '', e.code === 'AUTH' ? gy('Sign in first: SESSION › login') : ''].filter((x, i) => x || i === 0), 'failed');
+  async function runAction(n, p) {
+    if (isDanger(n)) { const y = await line('Type YES to run ' + n, { hint: 'This moves money or changes accounts · Esc cancel' }); if (y !== 'YES') { note('Cancelled', am); return; } }
+    const t = Date.now();
+    try { const r = await busy('Calling ' + n, () => callAction(n, p)); store.set('last', r); await view(n, JSON.stringify(r, null, 2).split('\n').map(cj), 'ok · ' + (Date.now() - t) + ' ms · saved to ~/.asax/last.json'); }
+    catch (e) { await showErr(n, e); }
+  }
+  const build = v => { const o = {}; Object.keys(v).forEach(k => { let x = v[k]; if (x === '' || x == null) return; if (!STR.test(k) && /^(-?\d+(\.\d+)?|true|false|null|\[.*\]|\{.*\})$/.test(x)) { try { x = JSON.parse(x); } catch (e) {} } o[k] = x; }); return o; };
+  const secret = k => /pin|key|pass/i.test(k);
+  async function form(it) {
+    const a = it.a, vals = {}; let cur = 0;
+    const tags = [a.u ? cy('public') : '', a.a ? am('admin only') : '', isDanger(a.n) ? rd('moves money') : ''].filter(Boolean).join(dm(' · '));
+    for (;;) {
+      const ks = a.p.concat(Object.keys(vals).filter(k => !a.p.includes(k))), n = ks.length;
+      scr = () => { const B = ['', '  ' + dm(a.g) + (tags ? dm('  ·  ') + tags : ''), '']; ks.forEach((k, i) => { const v = vals[k] || '', sh = secret(k) ? '•'.repeat(v.length) : v; B.push('  ' + (i === cur ? bl('❯ ') + bd(k.padEnd(18)) : '  ' + gy(k.padEnd(18))) + (v ? cy(sh) : dm('empty'))); }); if (!n) B.push('  ' + dm('This action takes no parameters.')); B.push('', '  ' + (cur === n ? bl('❯ ') + bd(gn('Run request')) : '  ' + gn('Run request')), '  ' + (cur === n + 1 ? bl('❯ ') + bd('Paste JSON or key=value') : '  ' + gy('Paste JSON or key=value'))); return page(a.n, B, '↑↓ move · Enter edit/run · Esc back'); };
+      redraw(); const k = nm(await key());
+      if (k === 'up' || k === 'k') cur = Math.max(0, cur - 1); else if (k === 'down' || k === 'j' || k === 'tab') cur = Math.min(n + 1, cur + 1);
+      else if (k === 'esc' || k === 'left' || k === 'q') return;
+      else if (k === 'enter') {
+        if (cur < n) { const v = await line(ks[cur], { init: vals[ks[cur]], hidden: secret(ks[cur]) }); if (v !== null) vals[ks[cur]] = v; cur = Math.min(n, cur + 1); }
+        else if (cur === n) await runAction(a.n, build(vals));
+        else { const t = await line('params', { hint: '{"to":"x","amount":5}  or  to=x amount=5 · Esc cancel' }); if (t) { try { const o = parseParams(t.trim()[0] === '{' ? [t.trim()] : t.trim().split(/\s+/)); Object.keys(o).forEach(x => vals[x] = typeof o[x] === 'string' ? o[x] : JSON.stringify(o[x])); } catch (e) { note('Could not read that: ' + e.message, rd); } } }
+      }
+    }
+  }
+
+  /* markets */
+  const qLines = q => q.map(x => '  ' + bd(x.sym.padEnd(10)) + (x.error ? rd(x.error) : String(fmt(x.price)).padEnd(14) + chg(x.chg) + dm('   ' + x.src)));
+  const quick = async (t, l) => { const q = await busy(t, () => markets(l)); await view(t, [''].concat(qLines(q)), 'Binance · open.er-api.com · Yahoo'); };
+  async function live(list) {
+    let q = [], stop = false; const pull = async () => { try { q = await markets(list); } catch (e) {} redraw(); }; pull(); const t = setInterval(() => { if (!stop) pull(); }, 3000);
+    scr = () => page('Watch · ' + list.join(' '), [''].concat(q.length ? qLines(q) : ['  ' + dm('loading…')]), 'live · refreshes every 3 s · q to stop');
+    try { for (;;) { redraw(); const n = nm(await key()); if (n === 'q' || n === 'esc' || n === 'left' || n === 'enter') break; } } finally { clearInterval(t); stop = true; }
+  }
+  const syms = (a, d) => a && a.length ? a : null;
+  async function capture(args) { const buf = [], ol = console.log, oe = console.error, pe = process.exitCode; console.log = (...x) => buf.push(x.join(' ')); console.error = (...x) => buf.push(x.join(' ')); try { await cli(args); } finally { console.log = ol; console.error = oe; process.exitCode = pe; } return buf.join('\n').split('\n'); }
+
+  /* session */
+  async function login() {
+    if (c.session()) { if ((await choose('Already signed in', ['Stay signed in', 'Sign out'])) === 1) { await c.logout(); note('Signed out'); } return; }
+    const code = await line('staff code'); if (!code || !code.trim()) return;
+    const lk = await busy('Looking up ' + code, () => c.lookup(code.trim())), u = lk.user || lk; let roles = u.roles || lk.roles || []; roles = (Array.isArray(roles) ? roles : String(roles).split(/[,;]+/)).map(x => x.trim()).filter(Boolean);
+    let role = roles[0]; if (roles.length > 1) { const i = await choose('Welcome, ' + (u.name || code) + ' · choose a role', roles); if (i < 0) return; role = roles[i]; } else if (!role) { role = await line('role'); if (!role) return; }
+    const pin = await line('PIN', { hidden: 1 }); if (pin === null) return;
+    let r; try { r = await busy('Signing in', () => c.login(code.trim(), role, pin.trim())); } catch (e) { if (e.code === 'LOCKDOWN' && e.sec) { const k = await line('ASAX Sentinel master key', { hidden: 1 }); if (!k) return; await c.unlock(k); r = await c.login(code.trim(), role, pin.trim()); } else throw e; }
+    note('Signed in as ' + ((r.user && (r.user.name || r.user.code)) || code)); refreshTick();
+  }
+
+  /* menu model */
+  const I = (n, h, d, run) => ({ n, h, d, run });
+  const CRYPTO = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'AVAX'], FX = ['USD/KES', 'EUR/KES', 'GBP/KES', 'EUR/USD', 'GBP/USD', 'USD/JPY'];
+  const GROUPS = [
+    { k: 'MARKETS', d: 'live prices, calculator', col: 75, items: [
+      I('markets', '', 'Every section at a glance', () => quick('Markets', ['BTC', 'ETH', 'SOL', 'USD/KES', 'EUR/KES', 'EUR/USD'])),
+      I('crypto', '', 'Top crypto prices with 24h change', () => quick('Crypto', CRYPTO)),
+      I('forex', '', 'Major pairs plus USD/KES, EUR/KES, GBP/KES', () => quick('Forex', FX)),
+      I('stocks', '', 'US stock watchlist', () => quick('Stocks', ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN'])),
+      I('indices', '', 'S&P 500, Nasdaq, Dow', () => quick('Indices', ['^GSPC', '^IXIC', '^DJI'])),
+      I('nse', '', 'Nairobi Securities Exchange watchlist', () => quick('NSE', ['SCOM.NR', 'EQTY.NR', 'KCB.NR'])),
+      I('price', '[SYM...]', 'Quote any symbol, e.g. BTC NVDA EUR/USD', async a => { const t = a ? a.join(' ') : await line('symbols', { hint: 'e.g. BTC NVDA USD/KES · Esc cancel' }); if (t && t.trim()) await quick('Price', t.trim().split(/[\s,]+/).map(x => x.toUpperCase())); }),
+      I('watch', '[SYM...]', 'Live auto-refreshing quotes', async a => { const t = a ? a.join(' ') : await line('symbols', { init: 'BTC ETH USD/KES', hint: 'space separated · Esc cancel' }); if (t && t.trim()) await live(t.trim().split(/[\s,]+/).map(x => x.toUpperCase())); }),
+      I('calc', '<expr>', 'Calculator', async a => { const t = a ? a.join(' ') : await line('calc', { hint: 'e.g. 130.16*2500 · (4+5)^2 · Esc cancel' }); if (!t) return; if (!/^[0-9+\-*/().%^\s,e]+$/i.test(t)) throw new Error('only numbers and + - * / ( ) % ^ are allowed'); const v = Function('"use strict";return (' + t.replace(/,/g, '').replace(/\^/g, '**') + ')')(); await view('Calculator', ['', '  ' + dm(t.trim()), '  ' + bd(am(String(v)))], ''); })
+    ] },
+    { k: 'SESSION', d: 'sign in, device approval, health', col: 141, items: [
+      I('login', '', 'Sign in or out with your staff code and PIN', login),
+      I('whoami', '', 'Who is signed in on this machine', () => { const s = c.session(); note(s ? 'Signed in as ' + ((s.user && (s.user.name || s.user.code)) || 'user') : 'Not signed in', s ? gn : am); }),
+      I('unlock', '', 'Approve this device with your master key', async () => { const k = await line('master key', { hidden: 1, hint: '6 digits · Esc cancel' }); if (!k) return; await busy('Approving device', () => c.unlock(k)); note('Device approved'); }),
+      I('ping', '', 'Backend health and latency', async () => { const t = Date.now(); await busy('Ping', () => c.call('ping')); note('Online · ' + (Date.now() - t) + ' ms'); }),
+      I('doctor', '', 'Check Node, PATH, colours, connection', async () => { const l = await busy('Doctor', () => capture(['doctor'])); await view('Doctor', l, ''); })
+    ] }
+  ];
+  const CG = { auth: ['ACCOUNT', 'sign-in, PIN, passkeys, versions', 111], data: ['DATA', 'sync, key-value store, news, themes', 80], app: ['APP', 'notifications, chat, push, releases', 141], payments: ['PAYMENTS', 'top-ups, transfers, M-Pesa, withdrawals', 78], finance: ['FINANCE', 'payroll, approvals, the Kian economy', 75], trading: ['TRADING', 'trades, pool, loans, desk', 179], sentinel: ['SENTINEL', 'device security and lockdown', 203], engine: ['ENGINE', 'fleet, policies, remote commands', 177], mail: ['MAIL', 'mailboxes, lists, Gmail relay', 111], profiler: ['PROFILER', 'activity consent and folders', 141], academy: ['ACADEMY', 'training, rooms, stats', 80] };
+  Object.keys(CG).forEach(g => GROUPS.push({ k: CG[g][0], d: CG[g][1], col: CG[g][2], items: CATALOG.filter(a => a.g === g).map(a => ({ n: a.n, h: '', d: a.p.join(' '), a, run: () => form({ a: Object.assign({ g: CG[g][0].toLowerCase() }, a) }) })) }));
+  const HELP = () => ['', '  ' + bd('Keys'), '', '  ↑ ↓  j k       move', '  → Enter        open a group, or run an action', '  ←              collapse, or jump back to the group', '  /              search every action, Esc clears', '  :              command line, e.g. price BTC  or  transfer to=x amount=5', '  r              refresh the ticker', '  q  Ctrl-C      quit', '', '  ' + bd('Good to know'), '', '  Actions marked ' + rd('money') + ' ask you to type YES before they run.', '  Actions marked ' + am('admin') + ' need an admin role. ' + cy('public') + ' ones need no sign-in.', '  Every response is saved to ~/.asax/last.json.', '  For scripts and pipes use the plain commands: ' + cy('asaxapi help')];
+  GROUPS.push({ k: 'SYSTEM', d: 'help, gateway, updates', col: 245, items: [
+    I('help', '', 'Keys and tips', () => view('Help', HELP(), '')),
+    I('serve', '[port]', 'Start the REST gateway on this machine', async a => { const p = +(a && a[0]) || +(await line('port', { init: '8787' })) || 0; if (!p) return; const srv = await serve(p, '127.0.0.1'); scr = () => page('Gateway', ['', '  ' + gn('● running') + '  ' + bd('http://127.0.0.1:' + p + '/v1'), '', '  ' + dm('GET  /v1/price/BTC · /v1/markets · /v1/actions'), '  ' + dm('POST /v1/login · /v1/call/<action>')], 'q stops the gateway'); try { for (;;) { redraw(); const n = nm(await key()); if (n === 'q' || n === 'esc') break; } } finally { srv.close(); } }),
+    I('update', '', 'Update asaxapi to the latest version', async () => { const l = await busy('Updating', () => capture(['update'])); await view('Update', ['', ...l.map(x => '  ' + x)], 'restart asaxapi to use the new version'); }),
+    I('install', '', 'Install asaxapi and asax on this machine', async () => { const l = await busy('Installing', () => capture(['install'])); await view('Install', ['', ...l.map(x => '  ' + x)], ''); }),
+    I('quit', '', 'Leave the terminal UI', () => { done(); })
+  ] });
+
+  const rows = () => { const f = S.filter.toLowerCase(), R = []; GROUPS.forEach(g => { const it = f ? g.items.filter(i => (i.n + ' ' + i.d + ' ' + g.k).toLowerCase().includes(f)) : g.items; if (f && !it.length) return; R.push({ g, t: 'g', n: it.length }); if (f || S.open.has(g.k)) it.forEach(i => R.push({ g, t: 'i', i })); }); return R; };
+  const tagsOf = it => it.a ? [it.a.u ? ['public', cy] : null, it.a.a ? ['admin', am] : null, isDanger(it.a.n) ? ['money', rd] : null].filter(Boolean) : [];
+  const row = (x, sel, w) => {
+    let pl, cl;
+    if (x.t === 'g') { const o = S.filter || S.open.has(x.g.k), a = (o ? '▾ ' : '▸ '); pl = a + x.g.k + '  (' + x.n + ')  ' + x.g.d; cl = dm(a) + col(x.g.col)(bd(x.g.k)) + '  ' + dm('(' + x.n + ')') + '  ' + gy(x.g.d); }
+    else { const it = x.i, lab = (it.n + (it.h ? ' ' + it.h : '')).padEnd(26), tg = tagsOf(it); pl = '    ' + lab + (it.d || '') + (tg.length ? '  ' + tg.map(t => t[0]).join(' ') : ''); cl = '    ' + bd(lab) + dm(it.d || '') + (tg.length ? '  ' + tg.map(t => t[1](t[0])).join(' ') : ''); }
+    if (!sel) return cl; if (pl.length > w) pl = pl.slice(0, w - 1) + '…'; return '\x1b[48;5;252m\x1b[38;5;234m\x1b[1m' + pl + ' '.repeat(Math.max(0, w - pl.length)) + '\x1b[0m';
+  };
+  const userBit = () => { const s = c.session(), u = s && s.user; const nmv = u && (u.name || u.code), role = u && (u.role || (Array.isArray(u.roles) ? u.roles[0] : String(u.roles || '').split(/[,;]/)[0])); return (u ? gn('●') : dm('●')) + ' ' + (u ? bd(nmv) + (role ? dm(' · ' + role) : '') : dm('not signed in · SESSION › login')) + '   ' + dm(new Date().toLocaleTimeString('en-GB')); };
+  const header = full => { if (!full) return ['  ' + bl(bd('ASAX API')) + dm('  terminal v' + VERSION) + '   ' + userBit(), SEP()]; const lg = LOGO(); return ['', '  ' + lg[0] + ' ' + bd('FINANCE API') + dm('  terminal v' + VERSION), '  ' + lg[1] + ' ' + dm('powered by ') + bl('ASAX') + ' ' + pu('CLOUD'), '  ' + lg[2], '  ' + userBit(), '  ' + (S.tick.length ? S.tick.map(x => bd(x.sym) + ' ' + (x.error ? dm('n/a') : fmt(x.price) + ' ' + chg(x.chg))).join('   ') : dm('loading markets…')), SEP()]; };
+  const footer = x => { const F = [SEP()]; if (x.t === 'g') F.push('  ' + bd(x.g.k) + dm(' — ' + x.g.d + ' · ' + x.n + ' commands')); else F.push('  ' + bd(x.i.n) + (x.i.h ? ' ' + dm(x.i.h) : '') + dm(' — ' + (x.i.a ? x.g.d + ' · ' : '') + (x.i.d || ''))); const n = S.note && Date.now() - S.note.at < 5000 ? S.note : null; F.push('  ' + (n ? n.f(n.t) : S.filter ? am('filter: ' + S.filter) + dm('  (Esc clears)') : dm(x.t === 'g' ? (S.open.has(x.g.k) ? '← collapse' : '→ expand') : '→ Enter to run'))); F.push('  ' + bd('↑↓') + dm(' move · ') + bd('→/Enter') + dm(' open·run · ') + bd('←') + dm(' back · ') + bd('/') + dm(' search · ') + bd(':') + dm(' shell · ') + bd('h') + dm(' help · ') + bd('q') + dm(' quit')); return F; };
+  const menuFrame = () => { const r = out.rows, w = out.columns, R = rows(); S.cur = Math.max(0, Math.min(R.length - 1, S.cur)); const H = header(r >= 26), F = footer(R[S.cur]), vh = Math.max(3, r - H.length - F.length); if (S.cur < S.top) S.top = S.cur; if (S.cur >= S.top + vh) S.top = S.cur - vh + 1; S.top = Math.max(0, Math.min(S.top, Math.max(0, R.length - vh))); const B = R.slice(S.top, S.top + vh).map((x, i) => row(x, S.top + i === S.cur, w)); while (B.length < vh) B.push(''); return H.concat(B, F); };
+
+  async function shell() {
+    const t = await line('asaxapi ›', { hint: 'e.g. price BTC · call tradeList · transfer to=x amount=5 · Esc cancel' }); if (!t || !t.trim()) return;
+    const a = (t.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || []).map(x => x.replace(/^(["'])(.*)\1$/, '$2')), name = a[0] === 'call' ? a[1] : a[0], rest = a.slice(a[0] === 'call' ? 2 : 1);
+    const b = GROUPS.map(g => g.items.find(i => !i.a && i.n === name)).filter(Boolean)[0];
+    if (b && a[0] !== 'call') return b.run(rest.length ? rest : undefined);
+    if (CATALOG.some(x => x.n === name)) return runAction(name, parseParams(rest));
+    await view('asaxapi ' + a.join(' '), ['', ...(await capture(a)).map(x => '  ' + x)], '');
+  }
+  const refreshTick = async () => { try { S.tick = await markets(['BTC', 'ETH', 'USD/KES']); } catch (e) {} redraw(); };
+
+  out.write('\x1b[?1049h\x1b[?25l'); inp.setRawMode(true); inp.resume(); inp.setEncoding('utf8'); inp.on('data', onData); out.on('resize', redraw);
+  const clk = setInterval(redraw, 1000), tk = setInterval(refreshTick, 20000); refreshTick();
+  const fin = new Promise(r => { done = r; });
+  (async () => {
+    for (;;) {
+      scr = menuFrame; redraw(); const k = await key(), n = nm(k), R = rows(), x = R[Math.max(0, Math.min(R.length - 1, S.cur))];
+      try {
+        if (n === 'up' || n === 'k') S.cur--; else if (n === 'down' || n === 'j') S.cur++; else if (n === 'pgup') S.cur -= 8; else if (n === 'pgdn') S.cur += 8; else if (n === 'home') S.cur = 0; else if (n === 'end') S.cur = 1e9;
+        else if (n === 'right' || n === 'enter' || n === ' ') { if (x.t === 'g') { if (n === 'right') S.open.add(x.g.k); else S.open.has(x.g.k) ? S.open.delete(x.g.k) : S.open.add(x.g.k); } else await x.i.run(); }
+        else if (n === 'left') { if (x.t === 'i') S.cur = R.findIndex(y => y.t === 'g' && y.g === x.g); S.open.delete(x.g.k); }
+        else if (n === '/') { const v = await line('search', { init: S.filter, hint: 'type to filter every action · Enter apply · empty clears' }); if (v !== null) { S.filter = v.trim(); S.cur = 0; S.top = 0; } }
+        else if (n === 'esc') { S.filter = ''; }
+        else if (n === ':') await shell();
+        else if (n === 'h' || n === '?') await view('Help', HELP(), '');
+        else if (n === 'r') { refreshTick(); note('Refreshing markets'); }
+        else if (n === 'q') return done();
+      } catch (e) { if (e.message !== 'cancelled') await showErr('Error', e); }
+    }
+  })();
+  try { await fin; } finally { cleanup(); }
+}
+
 /* ---------- terminal ---------- */
 async function cli(argv) {
   const TTY = !!process.stdout.isTTY, OLDWIN = process.platform === 'win32' && parseInt(os.release(), 10) < 10, col = (n, s) => TTY && !process.env.NO_COLOR && !OLDWIN ? '\x1b[' + n + 'm' + s + '\x1b[0m' : String(s);
   const cy = s => col(36, s), gr = s => col(32, s), rd = s => col(31, s), dm = s => col(90, s), am = s => col(33, s), bd = s => col(1, s);
   const F = {}, R = []; argv.forEach(a => { const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a); if (m) F[m[1]] = m[2] === undefined ? true : m[2]; else R.push(a); });
-  const cmd = (R.shift() || 'help'), c = client();
+  const cmd = (R.shift() || (TTY && process.stdin.isTTY ? 'menu' : 'help')), c = client();
   const print = v => console.log(TTY && !F.raw ? JSON.stringify(v, null, 2) : JSON.stringify(v));
   const ask = (q, hidden) => new Promise(res => { const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout, terminal: true }); if (hidden) { const w = rl._writeToOutput; rl._writeToOutput = s => { if (s.includes(q)) w.call(rl, s); }; } rl.question(q, a => { rl.close(); if (hidden) process.stdout.write('\n'); res(a.trim()); }); });
   const run = async (action, params) => {
@@ -165,8 +345,10 @@ async function cli(argv) {
     }
   };
   try {
+    if (cmd === 'menu' || cmd === 'tui') return tui();
     if (cmd === 'help' || cmd === '-h' || cmd === '--help') {
       console.log(`\n  ${bd(cy('ASAX FINANCE API'))} ${dm('v' + VERSION + '  ' + CATALOG.length + ' actions')}\n
+  ${cy('menu')}                           full-screen interface (opens by default in a terminal)
   ${cy('login')} / ${cy('logout')} / ${cy('whoami')}        sign in (shares the session of the asax CLI)
   ${cy('unlock')}                         approve this device with your master key
   ${cy('actions')} [filter]               list actions (admin-only and money actions are marked)
@@ -229,5 +411,5 @@ async function cli(argv) {
   } catch (e) { console.error(rd('error: ') + e.message + (e.code && e.code !== 'ERR' ? dm('  [' + e.code + ']') : '')); process.exitCode = 1; }
 }
 
-return { VERSION, catalog: CATALOG, isDanger, client, price, markets, parseParams, serve, cli };
+return { VERSION, catalog: CATALOG, isDanger, client, price, markets, parseParams, serve, cli, tui };
 });
