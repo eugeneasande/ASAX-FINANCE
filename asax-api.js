@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* ASAX FINANCE API  v1.0  -  one file: browser SDK, terminal CLI and REST gateway.
+/* ASAX FINANCE API  v1.1  -  one file: browser SDK, terminal CLI and REST gateway.
    Browser :  <script src="/api/asax-api.js"></script>   const a = AsaxAPI.client(); await a.login(code, role, pin); await a.call('kvGet', {...})
    Terminal:  asaxapi help      (install: curl -fsSL https://finance.asax.co.ke/api/asax-api.js -o ~/.local/bin/asaxapi && chmod +x ~/.local/bin/asaxapi)
    Gateway :  asaxapi serve 8787   ->  REST: /v1/price/BTC, /v1/markets, /v1/login, /v1/call/<action>   (Node 18+, zero dependencies) */
@@ -9,7 +9,7 @@
   else root.AsaxAPI = A;
 })(typeof self !== 'undefined' ? self : globalThis, function (root) {
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const BACKEND = 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined';
 const CATALOG = [{"n":"ping","g":"auth","p":[],"a":0,"u":1},{"n":"lookup","g":"auth","p":["code"],"a":0,"u":1},{"n":"login","g":"auth","p":["code","role","pin","via"],"a":0,"u":1},{"n":"updateStatus","g":"auth","p":[],"a":0,"u":1},{"n":"passkeyChallenge","g":"auth","p":[],"a":0,"u":1},{"n":"passkeyLogin","g":"auth","p":["credId","clientDataJSON","authData","signature"],"a":0,"u":1},{"n":"googleLogin","g":"auth","p":["idToken"],"a":0,"u":1},{"n":"appVersion","g":"auth","p":[],"a":0,"u":1},{"n":"deviceLog","g":"auth","p":["staffCode","ip","location","device"],"a":0,"u":1},{"n":"pull","g":"data","p":[],"a":0,"u":0},{"n":"poll","g":"data","p":["ver","notifSince","chatSince"],"a":0,"u":0},{"n":"verifyPin","g":"auth","p":["pin"],"a":0,"u":0},{"n":"changePin","g":"auth","p":["oldPin","newPin"],"a":0,"u":0},{"n":"kvSet","g":"data","p":["items"],"a":0,"u":0},{"n":"notifAdd","g":"app","p":["list"],"a":0,"u":0},{"n":"notifMark","g":"app","p":["ids","all"],"a":0,"u":0},{"n":"notifClear","g":"app","p":[],"a":0,"u":0},{"n":"remSave","g":"app","p":["list"],"a":0,"u":0},{"n":"pushRegister","g":"app","p":["platform","ua"],"a":0,"u":0},{"n":"pushUnregister","g":"app","p":[],"a":0,"u":0},{"n":"pushTest","g":"app","p":[],"a":0,"u":0},{"n":"pushStatus","g":"app","p":[],"a":0,"u":0},{"n":"googleLink","g":"auth","p":["idToken"],"a":0,"u":0},{"n":"googleUnlink","g":"auth","p":[],"a":0,"u":0},{"n":"googleStatus","g":"auth","p":[],"a":0,"u":0},{"n":"chatSend","g":"app","p":["text","to","id"],"a":0,"u":0},{"n":"topup","g":"payments","p":["ref","status","currency","amount","method","checkoutId","amountKES","name","err"],"a":0,"u":0},{"n":"transfer","g":"payments","p":["pin","ref","amount","amountKES","totalKES","currency","method","name","to","note"],"a":0,"u":0},{"n":"logout","g":"auth","p":[],"a":0,"u":0},{"n":"userList","g":"app","p":[],"a":1,"u":0},{"n":"userAdd","g":"app","p":["code","name","roles","kianBalance","pin"],"a":1,"u":0},{"n":"userUpdate","g":"app","p":["code","name","roles","status","pin"],"a":1,"u":0},{"n":"stkPush","g":"payments","p":["phone","amount"],"a":0,"u":0},{"n":"stkStatus","g":"payments","p":["checkoutId"],"a":0,"u":0},{"n":"initiate_payment","g":"payments","p":[],"a":0,"u":0},{"n":"check_status","g":"payments","p":[],"a":0,"u":0},{"n":"b2c_payment","g":"payments","p":["pin","amount","phone","to","ref"],"a":0,"u":0},{"n":"tradeSave","g":"trading","p":["trade"],"a":0,"u":0},{"n":"tradeList","g":"trading","p":[],"a":0,"u":0},{"n":"tradeFeed","g":"trading","p":[],"a":0,"u":0},{"n":"omniKeySet","g":"trading","p":["key"],"a":0,"u":0},{"n":"omniKeyGet","g":"trading","p":[],"a":0,"u":0},{"n":"passkeyRegister","g":"auth","p":["credId","alg","clientDataJSON","spki","label"],"a":0,"u":0},{"n":"passkeyList","g":"auth","p":[],"a":0,"u":0},{"n":"passkeyRemove","g":"auth","p":["credId"],"a":0,"u":0},{"n":"themeGet","g":"data","p":[],"a":0,"u":0},{"n":"themeSave","g":"data","p":["cfg"],"a":0,"u":0},{"n":"kvGet","g":"data","p":["ver","keys"],"a":0,"u":0},{"n":"news","g":"data","p":["at"],"a":0,"u":0},{"n":"newsRefresh","g":"data","p":[],"a":0,"u":0},{"n":"finOverview","g":"finance","p":[],"a":0,"u":0},{"n":"payStaff","g":"finance","p":[],"a":0,"u":0},{"n":"payMine","g":"finance","p":[],"a":0,"u":0},{"n":"paySet","g":"finance","p":["code","dept","title","basic","allowance","kra"],"a":0,"u":0},{"n":"runCreate","g":"finance","p":["period"],"a":0,"u":0},{"n":"runList","g":"finance","p":[],"a":0,"u":0},{"n":"runGet","g":"finance","p":["id"],"a":0,"u":0},{"n":"runPay","g":"finance","p":["id"],"a":0,"u":0},{"n":"apprList","g":"finance","p":[],"a":0,"u":0},{"n":"apprCreate","g":"finance","p":["type","amount","category","note","from","to"],"a":0,"u":0},{"n":"apprAct","g":"finance","p":["id","decision","note"],"a":0,"u":0},{"n":"withdrawRequest","g":"payments","p":["pin","amount","ref","method","name","currency"],"a":0,"u":0},{"n":"econMine","g":"finance","p":[],"a":0,"u":0},{"n":"econCheckin","g":"finance","p":[],"a":0,"u":0},{"n":"econStake","g":"finance","p":["pin","days","amount"],"a":0,"u":0},{"n":"econUnstake","g":"finance","p":["pin","id"],"a":0,"u":0},{"n":"econLedger","g":"finance","p":["n"],"a":0,"u":0},{"n":"econCompany","g":"finance","p":[],"a":0,"u":0},{"n":"econVerify","g":"finance","p":[],"a":0,"u":0},{"n":"econEventAdd","g":"finance","p":["title","impact","days","kind"],"a":0,"u":0},{"n":"econEventEnd","g":"finance","p":["id"],"a":0,"u":0},{"n":"appVersions","g":"auth","p":[],"a":0,"u":0},{"n":"appRegister","g":"app","p":["v","notes","force","hash"],"a":0,"u":0},{"n":"appForce","g":"app","p":["v","force"],"a":0,"u":0},{"n":"appInstalled","g":"app","p":["v","target","deviceId","deviceName","platform","from"],"a":0,"u":0},{"n":"appStatus","g":"app","p":["deviceId"],"a":0,"u":0},{"n":"appVerify","g":"app","p":["v","deviceId","stage","hash"],"a":0,"u":0},{"n":"appSeal","g":"app","p":["v","replace","hash"],"a":0,"u":0},{"n":"secStatus","g":"sentinel","p":["n","devs"],"a":1,"u":0},{"n":"secSetKey","g":"sentinel","p":["key","pin","old","devs","n"],"a":0,"u":0},{"n":"secUnlock","g":"sentinel","p":["key"],"a":0,"u":0},{"n":"secBeat","g":"sentinel","p":["devs"],"a":0,"u":0},{"n":"secAdminList","g":"sentinel","p":[],"a":1,"u":0},{"n":"secAdminLock","g":"sentinel","p":["code","minutes","reason"],"a":1,"u":0},{"n":"secAdminUnlock","g":"sentinel","p":["code"],"a":1,"u":0},{"n":"secAdminResetKey","g":"sentinel","p":["code"],"a":1,"u":0},{"n":"secAdminDevDel","g":"sentinel","p":["code","id","devs"],"a":1,"u":0},{"n":"secDeny","g":"sentinel","p":[],"a":0,"u":0},{"n":"secRegister","g":"sentinel","p":["pin","key","devs","n"],"a":0,"u":0},{"n":"secTemp","g":"sentinel","p":["pin"],"a":0,"u":0},{"n":"secDevices","g":"sentinel","p":["devs"],"a":0,"u":0},{"n":"secDeviceRemove","g":"sentinel","p":["id","devs","key"],"a":0,"u":0},{"n":"engineSync","g":"engine","p":["cid","cursor","pv","force"],"a":1,"u":0},{"n":"engineSavePrefs","g":"engine","p":["prefs"],"a":0,"u":0},{"n":"engineBeat","g":"engine","p":["cid","m","cursor"],"a":0,"u":0},{"n":"engineAck","g":"engine","p":["id","cid","ok","note"],"a":0,"u":0},{"n":"engineLogPush","g":"engine","p":["items","cid"],"a":0,"u":0},{"n":"engFleet","g":"engine","p":[],"a":0,"u":0},{"n":"engPolicyList","g":"engine","p":[],"a":0,"u":0},{"n":"engPolicySet","g":"engine","p":["scope","key","value","locked"],"a":0,"u":0},{"n":"engPolicyDel","g":"engine","p":["scope","key"],"a":0,"u":0},{"n":"engCmdSend","g":"engine","p":["cmd","target","args","ttlMin"],"a":0,"u":0},{"n":"engCmdList","g":"engine","p":[],"a":0,"u":0},{"n":"engLogList","g":"engine","p":["limit","level","code"],"a":0,"u":0},{"n":"engKick","g":"engine","p":["code"],"a":0,"u":0},{"n":"mailInit","g":"mail","p":[],"a":1,"u":0},{"n":"mailList","g":"mail","p":["folder","limit","before","q"],"a":0,"u":0},{"n":"mailGet","g":"mail","p":["id","markRead"],"a":0,"u":0},{"n":"mailSend","g":"mail","p":["subject","body","from","id","pri","replyTo","to","cc","bcc"],"a":1,"u":0},{"n":"mailMark","g":"mail","p":["op","ids","folder"],"a":0,"u":0},{"n":"mailEmptyTrash","g":"mail","p":[],"a":0,"u":0},{"n":"mailCounts","g":"mail","p":[],"a":0,"u":0},{"n":"mailAdminOverview","g":"mail","p":[],"a":0,"u":0},{"n":"mailAdminBox","g":"mail","p":["code","address","status","primary","name","quota","signature"],"a":0,"u":0},{"n":"mailAdminBoxDel","g":"mail","p":["address"],"a":0,"u":0},{"n":"mailAdminList","g":"mail","p":["address","members","who","name","status"],"a":0,"u":0},{"n":"mailAdminListDel","g":"mail","p":["address"],"a":0,"u":0},{"n":"mailAdminProvision","g":"mail","p":[],"a":0,"u":0},{"n":"mailAdminLog","g":"mail","p":["limit"],"a":0,"u":0},{"n":"profBeat","g":"profiler","p":["tabs","vis","nt","live"],"a":0,"u":0},{"n":"profAdminList","g":"profiler","p":[],"a":0,"u":0},{"n":"profAdminGet","g":"profiler","p":["code"],"a":0,"u":0},{"n":"profAdminSnapshot","g":"profiler","p":["code"],"a":0,"u":0},{"n":"profConsentGet","g":"profiler","p":[],"a":0,"u":0},{"n":"profConsentSet","g":"profiler","p":["consent"],"a":0,"u":0},{"n":"profFolderUnlock","g":"profiler","p":["key"],"a":0,"u":0},{"n":"profFolderSetKey","g":"profiler","p":["key","old","pin"],"a":0,"u":0},{"n":"profFolderList","g":"profiler","p":[],"a":0,"u":0},{"n":"profFolderGet","g":"profiler","p":["code"],"a":0,"u":0},{"n":"poolFeed","g":"trading","p":[],"a":0,"u":0},{"n":"poolState","g":"trading","p":[],"a":0,"u":0},{"n":"poolTick","g":"trading","p":[],"a":0,"u":0},{"n":"poolAlloc","g":"trading","p":["amount","lev"],"a":0,"u":0},{"n":"poolRecall","g":"trading","p":["amount"],"a":0,"u":0},{"n":"poolLoan","g":"trading","p":["amount"],"a":0,"u":0},{"n":"poolLoanDecide","g":"trading","p":["code","approve"],"a":0,"u":0},{"n":"poolRepay","g":"trading","p":["from","amount"],"a":0,"u":0},{"n":"poolSetup","g":"trading","p":["auto","autoOn","autoPct","lev"],"a":0,"u":0},{"n":"deskSet","g":"trading","p":["on"],"a":0,"u":0},{"n":"poolMaster","g":"trading","p":["on","flatten"],"a":0,"u":0},{"n":"auditUser","g":"academy","p":["code"],"a":0,"u":0},{"n":"acadSave","g":"academy","p":["data","planText"],"a":0,"u":0},{"n":"acadGet","g":"academy","p":[],"a":0,"u":0},{"n":"acadBoard","g":"academy","p":[],"a":0,"u":0},{"n":"adminStats","g":"academy","p":[],"a":1,"u":0},{"n":"roomPost","g":"academy","p":["kind","text","data"],"a":1,"u":0},{"n":"roomPoll","g":"academy","p":["since"],"a":0,"u":0},{"n":"gmailSend","g":"mail","p":["pin","to","cc","bcc","share","note","subject","body","html","hide","name","replyTo"],"a":0,"u":0},{"n":"gmailStatus","g":"mail","p":[],"a":0,"u":0},{"n":"gmailLog","g":"mail","p":["limit"],"a":0,"u":0},{"n":"gmailReplies","g":"mail","p":["fresh"],"a":0,"u":0},{"n":"gmailThread","g":"mail","p":["id","markRead"],"a":0,"u":0}];   // generated from backend.gs: {n:name, g:group, p:[param hints], a:admin-only, u:public (no sign-in)}
@@ -140,23 +140,47 @@ async function install(F) {
   } else if (!(':' + process.env.PATH + ':').includes(':' + bin + ':')) console.log('Add to PATH:  echo \'export PATH="' + bin + ':$PATH"\' >> ~/.bashrc && source ~/.bashrc');
   else console.log('Run:  asaxapi help');
 }
-async function update() {
-  const r = await fetch(SITE + '/asax-api.js?t=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' } }); if (!r.ok) throw new Error('server answered HTTP ' + r.status);
-  const src = await r.text(), m = /const VERSION = '([0-9.]+)'/.exec(src);
-  if (!m || !/ASAX FINANCE API/.test(src)) throw new Error('the server did not return a valid asax-api.js');
-  new (require('vm').Script)(src.replace(/^#!.*/, ''));   // refuse a file with a syntax error
-  fs.writeFileSync(__filename, src); console.log(m[1] === VERSION ? 'reinstalled v' + VERSION : 'updated v' + VERSION + ' -> v' + m[1]);
+const verOf = s => (/(?:const|var|let)\s+VERSION\s*=\s*['"]([0-9][0-9.]*)['"]/.exec(s) || [])[1] || null;
+async function fetchLive(file) {
+  const r = await fetch(SITE + '/' + file + '?t=' + Date.now(), { headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } });
+  if (!r.ok) throw new Error(file + ' answered HTTP ' + r.status);
+  return r.text();
 }
-
-function asaxPath() {
+function writeSafe(file, src) {   // validate, write to .new, then swap, so a bad download never breaks the install
+  new (require('vm').Script)(src.replace(/^#!.*/, ''));
+  fs.writeFileSync(file + '.new', src, { mode: 0o755 }); fs.renameSync(file + '.new', file);
+}
+function asaxPath() {   // where the asax terminal is installed on this machine
   const WIN = process.platform === 'win32', name = WIN ? 'asax.js' : 'asax';
   const dirs = [path.dirname(__filename), WIN ? path.join(DIR, 'bin') : path.join(os.homedir(), '.local', 'bin')];
   const d = dirs.find(x => fs.existsSync(path.join(x, name)));
   return d ? path.join(d, name) : null;
-}   
-   
-
-   
+}
+async function update(F) {
+  F = F || {};
+  const WIN = process.platform === 'win32';
+  // 1. asaxapi (this file)
+  const api = await fetchLive('asax-api.js'), av = verOf(api);
+  if (!av || !/ASAX FINANCE API/.test(api)) throw new Error('the server did not return a valid asax-api.js');
+  writeSafe(__filename, api);
+  console.log('asaxapi  ' + (av === VERSION ? 'reinstalled v' + VERSION : 'v' + VERSION + ' -> v' + av));
+  // 2. asax terminal (where the new UI / theme lives)
+  if (!F['only-api']) {
+    try {
+      const src = await fetchLive('asax.js');
+      if (!/^#!\/usr\/bin\/env node/.test(src)) throw new Error('not a valid asax.js');
+      const name = WIN ? 'asax.js' : 'asax';
+      const dirs = [path.dirname(__filename), WIN ? path.join(DIR, 'bin') : path.join(os.homedir(), '.local', 'bin')];
+      const dir = dirs.find(d => fs.existsSync(path.join(d, name))) || dirs[0];
+      const target = path.join(dir, name);
+      const old = fs.existsSync(target) ? verOf(fs.readFileSync(target, 'utf8')) : null, nw = verOf(src);
+      writeSafe(target, src);
+      console.log('asax     ' + (old && nw && old !== nw ? 'v' + old + ' -> v' + nw : nw ? 'v' + nw : 'updated') + '  (' + target + ')');
+      if (WIN && !fs.existsSync(path.join(dir, 'asax.cmd'))) console.log('run  asaxapi install  once to create the asax launcher');
+    } catch (e) { console.log('asax     skipped (' + e.message + ')'); }
+  }
+  store.del('update');   // clear the stale update-check cache (~/.asax/update.json), same as the installer
+}
 
 /* ---------- full-screen terminal UI  (run asaxapi with no arguments, or: asaxapi menu) ---------- */
 async function tui() {
@@ -289,16 +313,16 @@ async function tui() {
     I('help', '', 'Keys and tips', () => view('Help', HELP(), '')),
     I('serve', '[port]', 'Start the REST gateway on this machine', async a => { const p = +(a && a[0]) || +(await line('port', { init: '8787' })) || 0; if (!p) return; const srv = await serve(p, '127.0.0.1'); scr = () => page('Gateway', ['', '  ' + gn('● running') + '  ' + bd('http://127.0.0.1:' + p + '/v1'), '', '  ' + dm('GET  /v1/price/BTC · /v1/markets · /v1/actions'), '  ' + dm('POST /v1/login · /v1/call/<action>')], 'q stops the gateway'); try { for (;;) { redraw(); const n = nm(await key()); if (n === 'q' || n === 'esc') break; } } finally { srv.close(); } }),
     I('update', '', 'Update asaxapi + asax terminal', async () => {
-  const l = await busy('Updating', () => capture(['update']));
-  await view('Update', ['', ...l.map(x => '  ' + x)], '');
-  if (l.some(x => /skipped|error/i.test(x))) return;
-  const ax = asaxPath(), opts = ax ? ['Open the new asax terminal', 'Restart asaxapi', 'Later'] : ['Restart asaxapi', 'Later'];
-  const i = await choose('Update installed', opts);
-  if (i < 0 || opts[i] === 'Later') return;
-  cleanup();
-  require('child_process').spawnSync(process.execPath, opts[i] === 'Restart asaxapi' ? [__filename, 'menu'] : [ax], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) });
-  process.exit(0);
-}),
+      const l = await busy('Updating', () => capture(['update']));
+      await view('Update', ['', ...l.map(x => '  ' + x)], '');
+      if (l.some(x => /skipped|error/i.test(x))) return;
+      const ax = asaxPath(), opts = ax ? ['Open the new asax terminal', 'Restart asaxapi', 'Later'] : ['Restart asaxapi', 'Later'];
+      const i = await choose('Update installed', opts);
+      if (i < 0 || opts[i] === 'Later') return;
+      cleanup();
+      require('child_process').spawnSync(process.execPath, opts[i] === 'Restart asaxapi' ? [__filename, 'menu'] : [ax], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) });
+      process.exit(0);
+    }),
     I('install', '', 'Install asaxapi and asax on this machine', async () => { const l = await busy('Installing', () => capture(['install'])); await view('Install', ['', ...l.map(x => '  ' + x)], ''); }),
     I('quit', '', 'Leave the terminal UI', () => { done(); })
   ] });
@@ -380,7 +404,7 @@ async function cli(argv) {
   ${cy('ping')}                           backend health + latency
   ${cy('doctor')}                         check Node, PATH, colours, connection and sign-in
   ${cy('install')} [--only-api]            install asaxapi (and asax) on this machine: Windows cmd/PowerShell, macOS, Linux
-  ${cy('update')}                         update asaxapi to the latest version
+  ${cy('update')} [--only-api]            update asaxapi and the asax terminal (--only-api: just asaxapi)
 
   ${dm('cmd/PowerShell tip: quotes get stripped, so prefer  call transfer to=dylan14 amount=500   or   call x @params.json   or   --stdin')}
 
@@ -422,7 +446,7 @@ async function cli(argv) {
       return console.log(dm('  device ' + deviceId() + '   config ' + DIR + '\n'));
     }
     if (cmd === 'install') return install(F);
-    if (cmd === 'update') return update();
+    if (cmd === 'update') return update(F);
     if (cmd === 'serve') { const port = +R[0] || +process.env.PORT || 8787, host = F.host || '127.0.0.1'; await serve(port, host); return console.log(gr('ASAX API gateway ') + 'http://' + host + ':' + port + '/v1   ' + dm('(Ctrl-C stops)')); }
     const name = cmd === 'call' ? R.shift() : cmd;   // `call <action>` or just `<action>`
     if (!name || !CATALOG.some(a => a.n === name) && cmd !== 'call') throw new Error('unknown command "' + cmd + '". Run: help');
