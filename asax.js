@@ -962,8 +962,11 @@ C.update = async a => {
   if (!force && !isUpd(r)) { console.log(r.v === VERSION ? green('  ✔ already on the latest (v' + VERSION + ')') : amber('  server copy is v' + r.v + ', older than your v' + VERSION + ' — nothing changed') + dim(' (update --force to reinstall it anyway)')); return; }
   install(r);
   console.log(green('  ✔ updated v' + VERSION + ' → v' + r.v) + dim('   (' + r.sha.slice(0, 8) + ')'));
-  if (process.stdout.isTTY && !process.env.ASAX_UPDATED) { console.log(dim('  restarting on the new version…\n')); const x = require('child_process').spawnSync(process.execPath, [__filename, 'version'], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) }); }
-};
+  if (process.stdout.isTTY && !process.env.ASAX_UPDATED) {
+  console.log(dim('  restarting on the new version…\n'));
+  const x = require('child_process').spawnSync(process.execPath, [__filename], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) });
+  process.exit(x.status == null ? 0 : x.status);
+}
 C.features = async () => welcome();
 C.menu = async () => console.log(dim('Menu opens from the interactive terminal: run  asax  (no arguments)'));
 
