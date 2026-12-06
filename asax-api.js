@@ -148,6 +148,16 @@ async function update() {
   fs.writeFileSync(__filename, src); console.log(m[1] === VERSION ? 'reinstalled v' + VERSION : 'updated v' + VERSION + ' -> v' + m[1]);
 }
 
+function asaxPath() {
+  const WIN = process.platform === 'win32', name = WIN ? 'asax.js' : 'asax';
+  const dirs = [path.dirname(__filename), WIN ? path.join(DIR, 'bin') : path.join(os.homedir(), '.local', 'bin')];
+  const d = dirs.find(x => fs.existsSync(path.join(x, name)));
+  return d ? path.join(d, name) : null;
+}   
+   
+
+   
+
 /* ---------- full-screen terminal UI  (run asaxapi with no arguments, or: asaxapi menu) ---------- */
 async function tui() {
   const out = process.stdout, inp = process.stdin;
@@ -278,7 +288,17 @@ async function tui() {
   GROUPS.push({ k: 'SYSTEM', d: 'help, gateway, updates', col: 245, items: [
     I('help', '', 'Keys and tips', () => view('Help', HELP(), '')),
     I('serve', '[port]', 'Start the REST gateway on this machine', async a => { const p = +(a && a[0]) || +(await line('port', { init: '8787' })) || 0; if (!p) return; const srv = await serve(p, '127.0.0.1'); scr = () => page('Gateway', ['', '  ' + gn('● running') + '  ' + bd('http://127.0.0.1:' + p + '/v1'), '', '  ' + dm('GET  /v1/price/BTC · /v1/markets · /v1/actions'), '  ' + dm('POST /v1/login · /v1/call/<action>')], 'q stops the gateway'); try { for (;;) { redraw(); const n = nm(await key()); if (n === 'q' || n === 'esc') break; } } finally { srv.close(); } }),
-    I('update', '', 'Update asaxapi to the latest version', async () => { const l = await busy('Updating', () => capture(['update'])); await view('Update', ['', ...l.map(x => '  ' + x)], 'restart asaxapi to use the new version'); }),
+    I('update', '', 'Update asaxapi + asax terminal', async () => {
+  const l = await busy('Updating', () => capture(['update']));
+  await view('Update', ['', ...l.map(x => '  ' + x)], '');
+  if (l.some(x => /skipped|error/i.test(x))) return;
+  const ax = asaxPath(), opts = ax ? ['Open the new asax terminal', 'Restart asaxapi', 'Later'] : ['Restart asaxapi', 'Later'];
+  const i = await choose('Update installed', opts);
+  if (i < 0 || opts[i] === 'Later') return;
+  cleanup();
+  require('child_process').spawnSync(process.execPath, opts[i] === 'Restart asaxapi' ? [__filename, 'menu'] : [ax], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) });
+  process.exit(0);
+}),
     I('install', '', 'Install asaxapi and asax on this machine', async () => { const l = await busy('Installing', () => capture(['install'])); await view('Install', ['', ...l.map(x => '  ' + x)], ''); }),
     I('quit', '', 'Leave the terminal UI', () => { done(); })
   ] });
