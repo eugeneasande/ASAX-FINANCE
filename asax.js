@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.3.0', BUILD = '2026-12-06';
+const VERSION = '2.3.1', BUILD = '2026-12-06';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
