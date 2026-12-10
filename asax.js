@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.3.1', BUILD = '2026-12-06';
+const VERSION = '2.2.1', BUILD = '2026-11-13';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -962,11 +962,8 @@ C.update = async a => {
   if (!force && !isUpd(r)) { console.log(r.v === VERSION ? green('  ✔ already on the latest (v' + VERSION + ')') : amber('  server copy is v' + r.v + ', older than your v' + VERSION + ' — nothing changed') + dim(' (update --force to reinstall it anyway)')); return; }
   install(r);
   console.log(green('  ✔ updated v' + VERSION + ' → v' + r.v) + dim('   (' + r.sha.slice(0, 8) + ')'));
-  if (process.stdout.isTTY && !process.env.ASAX_UPDATED) {
-  console.log(dim('  restarting on the new version…\n'));
-  const x = require('child_process').spawnSync(process.execPath, [__filename], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) });
-  process.exit(x.status == null ? 0 : x.status);
-}
+  if (process.stdout.isTTY && !process.env.ASAX_UPDATED) { console.log(dim('  restarting on the new version…\n')); const x = require('child_process').spawnSync(process.execPath, [__filename, 'version'], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) }); }
+};
 C.features = async () => welcome();
 C.menu = async () => console.log(dim('Menu opens from the interactive terminal: run  asax  (no arguments)'));
 
