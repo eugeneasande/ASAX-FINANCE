@@ -6,11 +6,11 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.5.0', BUILD = '2026-12-19';
+const VERSION = '2.7.0', BUILD = '2026-12-21';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
-fs.mkdirSync(DIR, { recursive: true }); F.upd = path.join(DIR, 'update.json');
+fs.mkdirSync(DIR, { recursive: true }); F.upd = path.join(DIR, 'update.json'); F.alerts = path.join(DIR, 'alerts.json');
 
 /* ---------- tiny helpers ---------- */
 const NC = process.env.FORCE_COLOR ? false : (!process.stdout.isTTY || process.env.NO_COLOR);
@@ -164,6 +164,7 @@ const peekFor = e => {
   if (['kian', 'pay', 'stake', 'unstake', 'checkin', 'loan', 'trade'].includes(r)) return A(SNAP.kian != null ? dim('Kian balance  ') + green('KES ' + num(SNAP.kian)) : dim(sess() ? 'loading your balance…' : 'sign in to see your balance'));
   if (r === 'version' || r === 'update') return A(UPD ? amber('update v' + UPD + ' available') : dim('you are on v' + VERSION));
   if (r === 'login' || r === 'whoami') { const s = sess(); return A(s ? dim('signed in as ') + bold((s.user && (s.user.name || s.user.code)) || 'you') : dim('not signed in')); }
+  if (r === 'alert') { const n = readJSON(F.alerts, []).filter(x => !x.hit).length; return A(dim('armed alerts  ') + bold(n)); }
   return '';
 };
 const LOGO = [' ▄▀█ █▀ ▄▀█ ▀▄▀', ' █▀█ ▄█ █▀█ █ █'];
@@ -383,7 +384,7 @@ function spark(a, w, up) {
   return (up ? green : red)(a.map(v => SPK[Math.min(7, Math.floor((v - mn) / r * 7.999))]).join(''));
 }
 const flashC = (s, d) => NC ? s : (d > 0 ? '\x1b[30;42m' : '\x1b[30;41m') + s + '\x1b[0m';
-const TM = { q: {}, fl: {}, news: [], pfq: {}, pf: null, err: {}, busy: {}, at: {}, lt: {}, tick: 0 };
+const TM = { row: 0, ph: 20, toast: null, q: {}, fl: {}, news: [], pfq: {}, pf: null, err: {}, busy: {}, at: {}, lt: {}, tick: 0 };
 const TPAN = [['crypto', 'CRYPTO'], ['indices', 'INDICES'], ['stocks', 'EQUITIES'], ['nse', 'NSE · NAIROBI'], ['fx', 'FOREX'], ['pf', 'PORTFOLIO'], ['news', 'NEWS WIRE']];
 const SYMN = { '^GSPC': 'S&P 500', '^IXIC': 'NASDAQ', '^DJI': 'DOW' };
 const symLabel = s => SYMN[s] || String(s).replace(/\.NR$/, '');
@@ -406,7 +407,7 @@ function tmMerge(k, list) {
   TM.q[k] = list.map(x => {
     const o = prev.find(p => p.sym === x.sym);
     if (x.price == null || isNaN(x.price)) return o || x;
-    if (o && o.price != null && x.price !== o.price) TM.fl[x.sym] = { d: x.price > o.price ? 1 : -1, t: Date.now() };
+    if (o && o.price != null && x.price !== o.price) { TM.fl[x.sym] = { d: x.price > o.price ? 1 : -1, t: Date.now() }; const mv = (x.price - o.price) / o.price * 100; if (Math.abs(mv) >= 0.15) TM.toast = { t: Date.now(), up: mv > 0, s: symLabel(x.sym) + (mv > 0 ? ' ▲ +' : ' ▼ ') + mv.toFixed(2) + '% tick' }; }
     if (x.spark && x.spark.length > 3) x.h = x.spark.slice(); else { const h = o && o.h ? o.h.slice() : []; h.push(x.price); x.h = h.slice(-40); }
     return x;
   });
@@ -440,6 +441,20 @@ async function tmLoad(k) {
   } catch (e) { TM.err[k] = String(e.message || 'error').slice(0, 40); } finally { TM.busy[k] = 0; }
 }
 
+function tmAlerts() {
+  const al = readJSON(F.alerts, []); TM.al = al; if (!al.length) return;
+  const all = tmAll(); TM.alp = TM.alp || {}; TM.alb = TM.alb || {}; let ch = false;
+  al.forEach(a => {
+    if (a.hit) return; const q = all.find(x => x.sym === a.sym); let px = q && q.price != null ? q.price : TM.alp[a.sym];
+    if (px == null) { if (!TM.alb[a.sym]) { TM.alb[a.sym] = 1; priceOne(a.sym).then(r => { TM.alp[a.sym] = r.price; }).catch(() => {}).then(() => setTimeout(() => { TM.alb[a.sym] = 0; }, 8000)); } return; }
+    if (a.op === '>' ? px >= a.px : px <= a.px) {
+      a.hit = Date.now(); a.at = px; ch = true;
+      TM.toast = { t: Date.now(), up: a.op === '>', dur: 15000, s: '⚑ ALERT ' + symLabel(a.sym) + (a.op === '>' ? ' rose above ' : ' fell below ') + num(a.px, a.px < 10 ? 4 : 2) };
+      if (!NC) process.stdout.write('\x07');
+    }
+  });
+  if (ch) writeJSON(F.alerts, al);
+}
 function pbox(title, lines, w, h, foc, meta) {
   const col = foc ? (s => fg(BA, s)) : dim, iw = w - 4, t = ' ' + title + ' ', m = meta ? ' ' + meta + ' ' : '';
   const out = [col('╭─') + (foc ? bold(t) : dim(t)) + col('─'.repeat(Math.max(0, w - 3 - vlen(t) - vlen(m)))) + dim(m) + col('╮')];
@@ -447,16 +462,33 @@ function pbox(title, lines, w, h, foc, meta) {
   out.push(col('╰' + '─'.repeat(Math.max(0, w - 2)) + '╯'));
   return out;
 }
+/* zoomed detail: big area chart + stats for the selected symbol */
+function tmChart(rows, list, iw) {
+  const x = list[Math.min(TM.row, list.length - 1)];
+  if (!x || !x.h || x.h.length < 3) return;
+  const ch = Math.max(0, Math.min(10, TM.ph - 2 - rows.length - 5)); if (ch < 3) return;
+  const cw = Math.max(12, Math.min(iw - 14, 90)), h = x.h, up = x.chg != null ? x.chg >= 0 : h[h.length - 1] >= h[0], col = up ? green : red;
+  const d = Array.from({ length: cw }, (_, i) => { const p = i / (cw - 1) * (h.length - 1), a = Math.floor(p), b = Math.min(h.length - 1, a + 1); return h[a] + (h[b] - h[a]) * (p - a); });
+  const mn = Math.min(...h), mx = Math.max(...h), r = (mx - mn) || 1, dg = mx < 10 ? 4 : 2, last = h[h.length - 1];
+  rows.push('', fg(BB, '◆ ') + bold(symLabel(x.sym)) + dim('  intraday  ') + bold(num(last, dg)) + '  ' + pct(x.chg));
+  for (let rr = ch - 1; rr >= 0; rr--) {
+    let line = ''; d.forEach(v => { const lv = Math.round((v - mn) / r * ch * 8) - rr * 8; line += lv <= 0 ? ' ' : SPK[Math.min(7, lv - 1)]; });
+    rows.push(dim(rpad(rr === ch - 1 ? num(mx, dg) : rr === 0 ? num(mn, dg) : '', 10)) + dim(' ┤') + col(line));
+  }
+  rows.push(dim(' '.repeat(11) + '└' + '─'.repeat(cw)));
+  rows.push(dim('high ') + num(mx, dg) + dim('   low ') + num(mn, dg) + dim('   range ') + num((mx - mn) / mn * 100, 2) + '%' + dim('   now ') + meter(x.chg));
+}
 function tmQuoteRows(k, iw, zoom) {
   const list = TM.q[k];
   if (!list) return [TM.err[k] ? red('✖ ' + TM.err[k]) : dim('connecting ') + shimmer(TM.tick)];
-  const sw = Math.min(zoom ? 44 : 20, iw - 33), rows = [dim(pad('SYMBOL', 8) + ' ' + rpad('LAST', 11) + ' ' + rpad('CHG 24H', 10) + (sw >= 5 ? ' TREND' : ''))];
+  const sw = Math.min(zoom ? 44 : 20, iw - 33 - (zoom ? 2 : 0)), rows = [dim((zoom ? '  ' : '') + pad('SYMBOL', 8) + ' ' + rpad('LAST', 11) + ' ' + rpad('CHG 24H', 10) + (sw >= 5 ? ' TREND' : ''))];
   list.forEach(x => {
     const f = TM.fl[x.sym], hot = f && Date.now() - f.t < 900, p = x.price == null ? '—' : num(x.price, x.price < 10 ? 4 : 2);
     const up = x.chg != null ? x.chg >= 0 : (x.h && x.h.length > 1 ? x.h[x.h.length - 1] >= x.h[0] : true);
-    rows.push(pad(bold(symLabel(x.sym)), 8) + ' ' + (hot ? flashC(rpad(p, 11), f.d) : rpad(p, 11)) + ' ' + rpad(pct(x.chg), 10) + (sw >= 5 ? ' ' + spark(x.h, sw, up) : ''));
+    rows.push((zoom ? (list.indexOf(x) === TM.row ? fg(BB, '▸ ') : '  ') : '') + pad(bold(symLabel(x.sym)), 8) + ' ' + (hot ? flashC(rpad(p, 11), f.d) : rpad(p, 11)) + ' ' + rpad(pct(x.chg), 10) + (sw >= 5 ? ' ' + spark(x.h, sw, up) : ''));
   });
   if (TM.err[k]) rows.push(red('✖ ' + TM.err[k]));
+  if (zoom) tmChart(rows, list, iw);
   return rows;
 }
 function tmPfRows(iw) {
@@ -477,7 +509,7 @@ function tmNewsRows(n) {
   return TM.news.slice(0, Math.max(1, n)).map(x => dim(x.ts ? new Date(x.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '--:--') + ' ' + fg(BB, '◆') + ' ' + bold(x.t) + dim('  · ' + x.s));
 }
 function tmPanel(i, w, h, foc, zoom) {
-  const k = TPAN[i][0], iw = w - 4;
+  const k = TPAN[i][0], iw = w - 4; TM.ph = h;
   const rows = k === 'news' ? tmNewsRows(h - 2) : k === 'pf' ? tmPfRows(iw) : tmQuoteRows(k, iw, zoom);
   const meta = (TM.busy[k] ? FR[TM.tick % FR.length] + ' ' : '') + (TM.at[k] ? new Date(TM.at[k]).toLocaleTimeString('en-GB') : '');
   return pbox((i + 1) + ' ' + TPAN[i][1], rows, w, h, foc, meta);
@@ -525,23 +557,27 @@ function tmHead(W) {
   const br = ' ' + dim('BREADTH ') + (all.length ? green('█'.repeat(gu)) + red('█'.repeat(bw - gu)) : dim('░'.repeat(bw))) + ' ' + green(up + '▲') + ' ' + red(dn + '▼');
   const ms = [['NBO', 'Africa/Nairobi', 9, 0, 15, 0], ['LON', 'Europe/London', 8, 0, 16, 30], ['NYC', 'America/New_York', 9, 30, 16, 0], ['TYO', 'Asia/Tokyo', 9, 0, 15, 0]].map(m => { const o = mktOpen(m[1], m[2], m[3], m[4], m[5]); return bold(m[0]) + ' ' + dim(o.t) + ' ' + (o.open ? green('●') : dim('○')); }).join(dim('  '));
   const l3 = W >= 96 ? br + ' '.repeat(Math.max(1, W - vlen(br) - vlen(ms) - 1)) + ms : br;
-  return [l1, l2, l3, dim('─'.repeat(W))];
+  const mvl = tmAll().filter(x => x.chg != null).sort((a, b) => b.chg - a.chg), fm = (x, f, ar) => f(ar + ' ' + symLabel(x.sym) + ' ' + (x.chg >= 0 ? '+' : '') + x.chg.toFixed(2) + '%');
+  const gn = mvl.filter(x => x.chg >= 0).slice(0, 3).map(x => fm(x, green, '▲')).join('  '), ls = mvl.slice().reverse().filter(x => x.chg < 0).slice(0, 3).map(x => fm(x, red, '▼')).join('  ');
+  const l4 = ' ' + bold('MOVERS ') + (gn || dim('—')) + dim('   │   ') + (ls || dim('—'));
+  return [l1, l2, l3, l4, dim('─'.repeat(W))];
 }
 function tmFoot(W, st) {
   const key = (k, t) => bold(k) + dim(' ' + t), bad = Object.keys(TM.err).length;
-  const l = ' ' + [key('Tab', 'panel'), key('1-7', 'zoom'), key('Enter', 'zoom'), key('r', 'refresh'), key('+/-', 'speed ' + st.ref + 's'), key('?', 'help'), key('q', 'quit')].join(dim(' · '));
-  const r = bad ? amber(bad + ' feed issue' + (bad > 1 ? 's' : '') + ' ') : dim('all feeds ok ');
+  const l = ' ' + [key('Tab', 'panel'), key('1-7', 'zoom'), key('Enter', 'zoom'), key('↑↓', 'pick'), key('r', 'refresh'), key('+/-', 'speed ' + st.ref + 's'), key('?', 'help'), key('q', 'quit')].join(dim(' · '));
+  const tt = TM.toast && Date.now() - TM.toast.t < (TM.toast.dur || 6000) ? (TM.toast.up ? green : red)(' ⚡ ' + TM.toast.s + ' ') : '', r = tt || (bad ? amber(bad + ' feed issue' + (bad > 1 ? 's' : '') + ' ') : dim('all feeds ok' + (TM.al && TM.al.filter(x => !x.hit).length ? ' · ⚑ ' + TM.al.filter(x => !x.hit).length : '') + ' '));
   return l + ' '.repeat(Math.max(1, W - vlen(l) - vlen(r))) + r;
 }
 function tmHelp() {
-  return '\n' + box([bold('Tab / ← →') + dim('   move between panels'), bold('1-7') + dim('         zoom a panel (1 crypto … 6 portfolio, 7 news)'), bold('Enter / z') + dim('   zoom or un-zoom the selected panel'), bold('Esc') + dim('         back (un-zoom, close help, then quit)'), bold('r') + dim('           refresh every feed now'), bold('+ / -') + dim('       faster / slower refresh'), bold('q') + dim('           quit to your shell'), '', dim('Edit symbols in ~/.asax/config.json · positions: pf add <SYM> <qty> <cost>')], { title: 'ASAX TERMINAL · KEYS' });
+  return '\n' + box([bold('Tab / ← →') + dim('   move between panels'), bold('1-7') + dim('         zoom a panel (1 crypto … 6 portfolio, 7 news)'), bold('Enter / z') + dim('   zoom or un-zoom the selected panel'), bold('Esc') + dim('         back (un-zoom, close help, then quit)'), bold('↑ ↓') + dim('         pick a symbol when zoomed (shows its big chart)'), bold('r') + dim('           refresh every feed now'), bold('+ / -') + dim('       faster / slower refresh'), bold('q') + dim('           quit to your shell'), '', dim('Edit symbols in ~/.asax/config.json · positions: pf add <SYM> <qty> <cost>')], { title: 'ASAX TERMINAL · KEYS' });
 }
 function tmFrame(st) {
   const W = Math.max(40, process.stdout.columns || 100), H = Math.max(10, process.stdout.rows || 30);
   const head = tmHead(W), foot = [tmFoot(W, st)], avail = H - head.length - foot.length;
   let body;
+  if (st.zoom == null) st._lz = null;
   if (st.help) body = tmHelp().split('\n');
-  else if (st.zoom != null) body = tmPanel(st.zoom, W, avail, true, true);
+  else if (st.zoom != null) { if (st._lz !== st.zoom) { st._lz = st.zoom; st.zt = Date.now(); TM.row = 0; } body = tmPanel(st.zoom, W, avail, true, true); const pr = Math.ceil(avail * Math.min(1, (Date.now() - st.zt) / 280)); body = body.map((l, i) => i < pr ? l : ''); }
   else {
     const cols = W >= 150 ? 3 : W >= 100 ? 2 : 1, ks = [0, 1, 2, 3, 4, 5]; body = [];
     for (let i = 0; i < ks.length; i += cols) {
@@ -568,7 +604,7 @@ C.terminal = C.term = C.tm = C.dash = C.dashboard = async () => {
     const draw = () => { TM.tick++; try { out.write('\x1b[H' + tmFrame(st).map(l => l + '\x1b[K').join('\n') + '\x1b[J'); } catch (e) {} };
     const sched = () => keys.forEach(k => { if (Date.now() - (TM.lt[k] || 0) >= (k === 'news' ? 120000 : st.ref * 1000)) { TM.lt[k] = Date.now(); tmLoad(k); } });
     TM.lt.pf = Date.now() - st.ref * 1000 + 4000;              // portfolio waits for the first quotes
-    const ivD = setInterval(draw, 250), ivR = setInterval(sched, 1000);
+    const ivD = setInterval(draw, 120), ivR = setInterval(() => { sched(); tmAlerts(); }, 1000);
     const fin = () => {
       clearInterval(ivD); clearInterval(ivR); inp.removeListener('keypress', onKey); out.removeListener('resize', draw);
       saved.forEach(l => inp.on('keypress', l)); inp.setRawMode(!!wasRaw); if (wasFlow !== true) inp.pause();
@@ -579,6 +615,7 @@ C.terminal = C.term = C.tm = C.dash = C.dashboard = async () => {
       if ((k.ctrl && (k.name === 'c' || k.name === 'd')) || s === 'q') return fin();
       if (k.name === 'escape') { if (st.help) st.help = false; else if (st.zoom != null) st.zoom = null; else return fin(); }
       else if (s === '?') st.help = !st.help;
+      else if (k.name === 'up' || k.name === 'down') { const q = st.zoom != null && TM.q[TPAN[st.zoom][0]]; if (q) TM.row = (TM.row + (k.name === 'down' ? 1 : q.length - 1)) % q.length; else if (st.zoom == null) st.sel = (st.sel + (k.name === 'down' ? 1 : 6)) % 7; }
       else if (k.name === 'tab' && k.shift || k.name === 'left') st.sel = (st.sel + 6) % 7;
       else if (k.name === 'tab' || k.name === 'right') st.sel = (st.sel + 1) % 7;
       else if (k.name === 'return' || k.name === 'enter' || s === 'z') st.zoom = st.zoom == null ? st.sel : null;
@@ -806,6 +843,23 @@ C.mail = async a => {
 };
 C.gmail = async a => { needLogin(); const { f, r } = flags(a); if (r.length < 3) throw new Error('usage: gmail <to[,to2]> "<subject>" "<body>"   (CEO/Admin only)'); await sure(f, 'Send external e-mail to ' + bold(r[0]) + '\nsubject: ' + r[1]); const pin = await askPin(); const x = await api('gmailSend', { to: r[0], subject: r[1], body: r.slice(2).join(' '), pin }); delete x.ok; ok('e-mail sent ' + dim(JSON.stringify(x))); };
 C.fin = C.wallet; C.q = C.exit; C.money = C.pay;
+C.alert = C.alerts = async a => {
+  const al = readJSON(F.alerts, []), sub = (a[0] || '').toLowerCase(), dg = p => p < 10 ? 4 : 2;
+  if (sub === 'clear') { writeJSON(F.alerts, []); return ok('all alerts removed'); }
+  if (sub === 'rm' || sub === 'del') { const i = +a[1]; if (!(i >= 1 && i <= al.length)) throw new Error('usage: alert rm <number>  (numbers are shown by: alert)'); const r = al.splice(i - 1, 1)[0]; writeJSON(F.alerts, al); return ok('removed alert on ' + bold(r.sym)); }
+  if (a.length) {
+    const m = a.join(' ').match(/^(\S+?)\s*(>|<|above|below)\s*([\d.,]+)$/i); if (!m) throw new Error('usage: alert <SYM> > <price>   or   alert <SYM> < <price>');
+    const sym = m[1].toUpperCase(), op = /^(>|above)$/i.test(m[2]) ? '>' : '<', px = amt(m[3], 'price');
+    al.push({ id: rid('A'), sym, op, px, hit: 0, made: Date.now() }); writeJSON(F.alerts, al);
+    let now = ''; try { const q = await priceOne(sym); if (q && q.price != null) now = dim('   now ') + num(q.price, dg(q.price)); } catch (e) {}
+    ok('alert armed: ' + bold(sym) + ' ' + op + ' ' + bold(num(px, dg(px))) + now + dim('   (checked live in: terminal)')); return;
+  }
+  if (!al.length) return console.log(dim('  no alerts yet — try: ') + bold('alert BTC > 50000'));
+  const q = await spin('Checking your alerts', Promise.all(al.map(x => priceOne(x.sym).catch(() => ({ price: null})))), al.length);
+  console.log('\n  ' + grad('▌ PRICE ALERTS') + dim('  ' + al.filter(x => !x.hit).length + ' armed'));
+  table(['#', 'SYMBOL', 'WHEN', 'NOW', 'TO GO', 'STATUS'], al.map((x, i) => { const p = q[i].price, d = p ? (x.px - p) / p * 100 : null; return [dim(i + 1), bold(x.sym), x.op + ' ' + num(x.px, dg(x.px)), rpad(p == null ? '—' : num(p, dg(p)), 12), x.hit ? dim('—') : d == null ? dim('—') : (Math.abs(d) < 1 ? amber : dim)((d >= 0 ? '+' : '') + d.toFixed(2) + '%'), x.hit ? green('✔ hit ' + new Date(x.hit).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : amber('● armed')]; }));
+  console.log(dim('\n  alert rm <#> · alert clear · alerts fire (with a bell) while the terminal is open\n'));
+};
 
 /* ---------- command catalogue: drives help, the arrow-key menu and Tab completion ---------- */
 const E = (g, run, d, o) => Object.assign({ g, run, d, u: run }, o || {});
@@ -826,6 +880,7 @@ const ENTRIES = [
   E('Portfolio', 'pf rm', 'Remove a position (pick from a dropdown)', { u: 'pf rm [SYM]' }),
   E('Portfolio', 'note', 'Save a quick note', { u: 'note <text>', ask: 'Note', req: 1 }),
   E('Portfolio', 'notes', 'Read your notes'),
+  E('Portfolio', 'alert', 'Price alerts: list them, or arm one like  alert BTC > 50000', { u: 'alert [SYM > price | SYM < price | rm n | clear]', ask: 'SYM > price (blank = list)' }),
   E('ASAX Cloud', 'login', 'Sign in: staff code, role, PIN (+ master key on a new device)'),
   E('ASAX Cloud', 'logout', 'Sign out and clear the saved session'),
   E('ASAX Cloud', 'whoami', 'Who you are signed in as'),
@@ -888,7 +943,7 @@ const tr = (t, n) => { t = String(t); return t.length > n ? t.slice(0, Math.max(
 const MODS = [
   { id: 'markets', n: 'Markets', who: 'Everyone — no sign-in', cli: 'markets crypto forex stocks indices nse price watch news calc',
     d: ['Live prices straight from public sources: Binance (CoinGecko fallback), Yahoo Finance, open.er-api, CryptoCompare and RSS feeds.', 'Edit watchlists and feeds in ~/.asax/config.json (see: help files).'] },
-  { id: 'portfolio', n: 'Portfolio & Notes', who: 'Everyone — stored only on this computer', cli: 'pf pf add pf rm note notes',
+  { id: 'portfolio', n: 'Portfolio & Notes', who: 'Everyone — stored only on this computer', cli: 'pf pf add pf rm note notes alert',
     d: ['Positions with live profit / loss, valued at current prices. Never leaves your machine.'] },
   { id: 'auth', n: 'Accounts & Sign-in', who: 'Every staff member', cli: 'login logout whoami',
     d: ['Staff code + role + PIN. Passkeys and linked Google accounts exist in the web app. A CLI session lasts about 30 days.'] },
@@ -1079,7 +1134,7 @@ academy|auditUser|r|Audit a user
 academy|adminStats|r|Admin statistics`.split('\n').map(l => { const [m, n, x, ...d] = l.split('|'); return { m, n, x, d: d.join('|') }; });
 const RO = new Set(['appStatus', 'poolState', 'poolTick', 'auditUser', 'gmailStatus', 'gmailLog', 'gmailReplies', 'gmailThread', 'roomPoll', 'adminStats', 'acadGet', 'acadBoard', 'secStatus', 'secAdminList', 'secDevices', 'appVersion', 'appVersions', 'econLedger', 'econVerify', 'ping', 'tradeList', 'tradeFeed', 'omniKeyGet', 'lookup', 'pull', 'poll', 'userList', 'updateStatus', 'passkeyChallenge', 'kvGet', 'passkeyList', 'news', 'finOverview', 'payStaff', 'payMine', 'runList', 'runGet', 'apprList', 'engineSync', 'engFleet', 'engPolicyList', 'engCmdList', 'engLogList', 'mailInit', 'mailList', 'mailGet', 'mailCounts', 'mailAdminOverview', 'mailAdminLog', 'profAdminList', 'profAdminGet', 'profConsentGet', 'profFolderList', 'profFolderGet']);
 const badge = x => ({ p: green('public '), u: dim('signed-in'), a: amber('admin  '), r: cyan('role   ') }[x] || '');
-const EX = { price: ['price BTC NVDA EUR/USD SCOM.NR'], watch: ['watch', 'watch BTC ETH'], news: ['news 20'], calc: ['calc 83000*0.015'], 'pf add': ['pf add BTC 0.5 60000'], 'pf rm': ['pf rm BTC'], note: ['note review SOL entry on Friday'], 'journal long': ['journal long BTC 0.1 83000 81000 90000 5'], 'journal short': ['journal short ETH 2 3200'], 'journal close': ['journal close T1abc 84250'], api: ['api userList', 'api econMine', "api mailList '{\"folder\":\"inbox\"}'"], actions: ['actions mail', 'actions admin', 'actions payroll'], login: ['login   → staff code → role dropdown → PIN'], help: ['help modules', 'help kian', 'help actions mail', 'help search payroll', 'journal --help'] };
+const EX = { price: ['price BTC NVDA EUR/USD SCOM.NR'], watch: ['watch', 'watch BTC ETH'], news: ['news 20'], calc: ['calc 83000*0.015'], 'pf add': ['pf add BTC 0.5 60000'], 'pf rm': ['pf rm BTC'], note: ['note review SOL entry on Friday'], alert: ['alert BTC > 50000', 'alert ETH < 1400', 'alert rm 1', 'alert clear'], 'journal long': ['journal long BTC 0.1 83000 81000 90000 5'], 'journal short': ['journal short ETH 2 3200'], 'journal close': ['journal close T1abc 84250'], api: ['api userList', 'api econMine', "api mailList '{\"folder\":\"inbox\"}'"], actions: ['actions mail', 'actions admin', 'actions payroll'], login: ['login   → staff code → role dropdown → PIN'], help: ['help modules', 'help kian', 'help actions mail', 'help search payroll', 'journal --help'] };
 const actName = x => cyan(x.n);
 
 function helpAct(x) {
