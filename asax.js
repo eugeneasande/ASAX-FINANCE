@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.3.0', BUILD = '2026-12-17';
+const VERSION = '2.5.0', BUILD = '2026-12-19';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -87,9 +87,9 @@ process.on('exit', () => { if (process.stdout.isTTY) process.stdout.write('\x1b[
 function choose(title, opts, o = {}) {
   if (!TTY || !opts.length) return Promise.resolve(null);
   return new Promise(resolve => {
-    const inp = process.stdin, out = process.stdout;
-    const W = Math.max(54, Math.min(out.columns || 80, 88)), IW = W - 6, VIS = Math.max(4, Math.min(o.rows || 9, (out.rows || 24) - 7));
-    let q = '', cur = 0, top = 0, drawn = 0;
+    const inp = process.stdin, out = process.stdout, hasPv = opts.some(x => x.peek || x.pv), PV = hasPv ? 4 : 0;
+    const W = Math.max(54, Math.min(out.columns || 80, 92)), IW = W - 6, VIS = Math.max(4, Math.min(o.rows || 9, (out.rows || 24) - 8 - (hasPv ? PV + 1 : 0)));
+    let q = '', cur = 0, top = 0, drawn = 0, tick = 0, rev = 0, closed = false, pt = null; const pc = new Map(), pend = new Set();
     const saved = inp.listeners('keypress'); saved.forEach(l => inp.removeListener('keypress', l));
     readline.emitKeypressEvents(inp);
     const wasRaw = inp.isRaw, wasPaused = inp.isPaused();
@@ -97,22 +97,32 @@ function choose(title, opts, o = {}) {
     const L = () => { const t = q.toLowerCase(); return t ? opts.filter(x => (x.label + ' ' + (x.desc || '') + ' ' + (x.group || '')).toLowerCase().includes(t)) : opts; };
     const lw = Math.min(26, Math.max(...opts.map(x => String(x.label).length)) + 1);
     const row = s => cyan('  │ ') + pad(clip(s, IW), IW) + cyan(' │');
+    const pvOf = x => { if (!x) return []; if (x.pv) return x.pv; if (x.peek) return pc.get(String(x.label)) || null; return []; };
+    const want = x => { if (!x || !x.peek) return; const k = String(x.label); if (pc.has(k) || pend.has(k)) return; pend.add(k); Promise.resolve().then(() => x.peek()).then(r => pc.set(k, Array.isArray(r) ? r : [String(r)]), () => pc.set(k, [dim('preview unavailable')])).then(() => { pend.delete(k); if (!closed) draw(); }); };
     const draw = () => {
       const l = L(); cur = Math.max(0, Math.min(cur, l.length - 1)); if (cur < top) top = cur; if (cur >= top + VIS) top = cur - VIS + 1;
       const lines = [cyan('  ╭─ ') + bold(title) + ' ' + cyan('─'.repeat(Math.max(1, IW - vlen(title) - 1)) + '╮'),
-        row((q ? bold(q) : dim('type to filter…')) + cyan('▏')), cyan('  ├' + '─'.repeat(IW + 2) + '┤')];
+        row((q ? bold(q) : dim('type to filter…')) + (Math.floor(tick / 6) % 2 ? cyan('▏') : ' ') + dim('   ' + opts.length + ' options')), cyan('  ├' + '─'.repeat(IW + 2) + '┤')];
       for (let k = 0; k < VIS; k++) {
-        const x = l[top + k]; if (!x) { lines.push(row('')); continue; }
+        const x = l[top + k]; if (!x || k >= rev) { lines.push(row('')); continue; }
         const lab = pad(clip(String(x.label), lw), lw);
         if (top + k === cur) lines.push(cyan('  │ ') + inv(pad(clip(' ▸ ' + lab + ' ' + (x.desc || ''), IW), IW)) + cyan(' │'));
         else lines.push(row('   ' + bold(cyan(lab)) + ' ' + dim(x.desc || '')));
+      }
+      if (hasPv) {
+        lines.push(cyan('  ├─ ') + bold('PREVIEW') + ' ' + cyan('─'.repeat(Math.max(1, IW - 8)) + '┤'));
+        const pv = pvOf(l[cur]), pl = pv === null ? [dim('fetching live data ') + shimmer(tick)] : pv;
+        for (let k = 0; k < PV; k++) lines.push(row(pl[k] == null ? '' : '  ' + pl[k]));
       }
       lines.push(cyan('  ├' + '─'.repeat(IW + 2) + '┤'));
       lines.push(row(dim((l.length ? (cur + 1) + '/' + l.length : 'no matches') + '  ·  ↑↓ move  ·  Enter select  ·  Esc cancel' + (top + VIS < l.length ? '  ▾' : ''))));
       lines.push(cyan('  ╰' + '─'.repeat(IW + 2) + '╯'));
       out.write('\x1b[?25l' + (drawn ? '\x1b[' + drawn + 'A' : '') + lines.map(s => '\r\x1b[2K' + s).join('\n') + '\n'); drawn = lines.length;
     };
+    const sch = () => { clearTimeout(pt); pt = setTimeout(() => want(L()[cur]), 120); };
+    const iv = setInterval(() => { tick++; if (rev < VIS) rev += 2; else if (!(hasPv && pvOf(L()[cur]) === null) && tick % 6) return; draw(); }, 60);
     const done = v => {
+      closed = true; clearInterval(iv); clearTimeout(pt);
       inp.removeListener('keypress', onKey); saved.forEach(l => inp.on('keypress', l));
       inp.setRawMode(!!wasRaw); if (wasPaused) inp.pause();
       out.write('\x1b[' + drawn + 'A\x1b[J\x1b[?25h');
@@ -131,11 +141,31 @@ function choose(title, opts, o = {}) {
       else if (k.name === 'backspace') { q = q.slice(0, -1); cur = 0; top = 0; }
       else if (s && s.length === 1 && s >= ' ' && !k.ctrl && !k.meta) { q += s; cur = 0; top = 0; }
       else return;
-      draw();
+      sch(); draw();
     };
-    inp.on('keypress', onKey); draw();
+    inp.on('keypress', onKey); draw(); sch();
   });
 }
+/* at-a-glance data used by dropdown previews and the menu */
+async function glance(sym) {
+  sym = String(sym).toUpperCase(); let q;
+  try { q = /^[A-Z]{3}\/[A-Z]{3}$/.test(sym) ? await priceOne(sym) : (cfg.crypto.includes(sym) || /^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|TON|LTC|DOT)$/.test(sym)) ? await bq(sym) : await yq(sym); } catch (e) { return [dim('no data for ' + sym)]; }
+  if (!q || q.price == null) return [dim('no data for ' + sym)];
+  const L = [bold(symLabel(sym)) + '   ' + bold(num(q.price, q.price < 10 ? 4 : 2)) + '   ' + pct(q.chg) + '  ' + meter(q.chg)];
+  if (q.spark && q.spark.length > 3) { const mn = Math.min(...q.spark), mx = Math.max(...q.spark), d = mx < 10 ? 4 : 2; L.push(spark(q.spark, 44, q.chg == null || q.chg >= 0)); L.push(dim('range ') + num(mn, d) + dim(' – ') + num(mx, d) + dim('   intraday')); }
+  return L;
+}
+const peekFor = e => {
+  const r = e.run.split(' ')[0], A = s => dim('  ◆ ') + s;
+  if (['markets', 'crypto', 'terminal', 'watch', 'price'].includes(r) && SNAP.q.length) return A(SNAP.q.slice(0, 3).map(x => bold(x.sym) + ' ' + num(x.price, x.price < 10 ? 4 : 2) + ' ' + pct(x.chg)).join('   '));
+  if ((r === 'news' || r === 'cnews') && SNAP.news[0]) return A(dim('latest  ') + clip(SNAP.news[0].t, 70));
+  if (r === 'pf') { const n = Object.keys(readJSON(F.pf, {})).length; return A(dim('local portfolio  ') + bold(n) + dim(' position' + (n === 1 ? '' : 's'))); }
+  if (r === 'note' || r === 'notes') { const n = fs.existsSync(F.notes) ? fs.readFileSync(F.notes, 'utf8').split('\n').filter(Boolean).length : 0; return A(dim('saved notes  ') + bold(n)); }
+  if (['kian', 'pay', 'stake', 'unstake', 'checkin', 'loan', 'trade'].includes(r)) return A(SNAP.kian != null ? dim('Kian balance  ') + green('KES ' + num(SNAP.kian)) : dim(sess() ? 'loading your balance…' : 'sign in to see your balance'));
+  if (r === 'version' || r === 'update') return A(UPD ? amber('update v' + UPD + ' available') : dim('you are on v' + VERSION));
+  if (r === 'login' || r === 'whoami') { const s = sess(); return A(s ? dim('signed in as ') + bold((s.user && (s.user.name || s.user.code)) || 'you') : dim('not signed in')); }
+  return '';
+};
 const LOGO = [' ▄▀█ █▀ ▄▀█ ▀▄▀', ' █▀█ ▄█ █▀█ █ █'];
 const logo = () => LOGO.map(l => grad(l));
 const LABEL = { lookup: 'Looking up staff code', login: 'Verifying credentials', logout: 'Signing out', secUnlock: 'Verifying master key', tradeList: 'Loading your trades', tradeSave: 'Saving trade', finOverview: 'Reading finance overview', payMine: 'Fetching payslips', econMine: 'Loading Kian wallet', econCheckin: 'Claiming check-in bonus', econCompany: 'Loading company fund', news: 'Pulling the news feed', ping: 'Pinging ASAX Cloud' };
@@ -265,7 +295,7 @@ C.markets = C.ls = async () => { for (const k of ['crypto', 'forex', 'stocks', '
 C.top = C.crypto;
 C.price = async a => {
   if (!a.length) {
-    const opts = [].concat(cfg.crypto, cfg.stocks, cfg.nse, cfg.indices, ['EUR/USD', 'USD/KES']).map(x => ({ label: x, value: x, desc: cfg.crypto.includes(x) ? 'crypto' : cfg.nse.includes(x) ? 'NSE' : cfg.indices.includes(x) ? 'index' : /\//.test(x) ? 'forex' : 'stock' }));
+    const opts = [].concat(cfg.crypto, cfg.stocks, cfg.nse, cfg.indices, ['EUR/USD', 'USD/KES']).map(x => ({ label: x, value: x, peek: () => glance(x), desc: cfg.crypto.includes(x) ? 'crypto' : cfg.nse.includes(x) ? 'NSE' : cfg.indices.includes(x) ? 'index' : /\//.test(x) ? 'forex' : 'stock' }));
     opts.push({ label: 'Custom…', value: '__c', desc: 'type your own symbols' });
     const v = await choose('Quote which symbol?', opts);
     if (!v) throw new Error('usage: price <SYM...>');
@@ -313,7 +343,7 @@ C.calc = async a => {
 C.pf = async a => {
   const pf = readJSON(F.pf, {});
   if (a[0] === 'add') { const [, s, q, cost] = a; if (!s || !+q || !+cost) throw new Error('usage: pf add <SYM> <qty> <cost>'); pf[s.toUpperCase()] = { qty: +q, cost: +cost }; writeJSON(F.pf, pf); console.log(green('saved ') + s.toUpperCase()); return; }
-  if (a[0] === 'rm') { if (!a[1] && process.stdin.isTTY) { const k = Object.keys(pf); if (!k.length) throw new Error('Portfolio is empty'); a[1] = await choose('Remove which position?', k.map(x => ({ label: x, value: x, desc: pf[x].qty + ' @ ' + pf[x].cost }))); if (!a[1]) throw new Error('cancelled'); } delete pf[(a[1] || '').toUpperCase()]; writeJSON(F.pf, pf); console.log(green('removed')); return; }
+  if (a[0] === 'rm') { if (!a[1] && process.stdin.isTTY) { const k = Object.keys(pf); if (!k.length) throw new Error('Portfolio is empty'); a[1] = await choose('Remove which position?', k.map(x => ({ label: x, value: x, desc: pf[x].qty + ' @ ' + pf[x].cost, peek: () => glance(x).then(L => L.concat(dim('you hold ') + bold(pf[x].qty) + dim(' @ ' + pf[x].cost))) }))); if (!a[1]) throw new Error('cancelled'); } delete pf[(a[1] || '').toUpperCase()]; writeJSON(F.pf, pf); console.log(green('removed')); return; }
   const syms = Object.keys(pf); if (!syms.length) return console.log(dim('Empty. Add one: pf add BTC 0.5 60000'));
   const q = await spin('Valuing your portfolio', Promise.all(syms.map(priceOne)), syms.length); let tv = 0, tc = 0;
   table(['SYMBOL', 'QTY', 'COST', 'PRICE', 'VALUE', 'P/L'], q.map(x => {
@@ -574,7 +604,7 @@ C.login = async () => {
   const nm = (lk.user && lk.user.name) || lk.name; if (nm) console.log('  ' + dim('welcome, ') + bold(nm));
   let roles = lk.roles || (lk.user && lk.user.roles) || []; roles = (Array.isArray(roles) ? roles : String(roles).split(/[,;]+/)).map(x => x.trim()).filter(Boolean);
   let role;
-  if (roles.length > 1 && TTY) { role = await choose('Sign in as which role?', roles.map(x => ({ label: x, value: x, desc: ROLE_D[x] || '' }))); if (!role) throw new Error('cancelled'); }
+  if (roles.length > 1 && TTY) { role = await choose('Sign in as which role?', roles.map(x => ({ label: x, value: x, desc: ROLE_D[x] || '', pv: [bold(x), ROLE_D[x] || '', dim('you choose a role each time you sign in')] }))); if (!role) throw new Error('cancelled'); }
   else if (roles.length === 1) { role = roles[0]; console.log('  ' + dim('role ') + bold(role)); }
   if (!role) role = await ask(cyan('  role') + dim(' › '));
   const pin = await ask(cyan('  PIN') + dim(' › '), true);
@@ -601,7 +631,7 @@ C.journal = async a => {
     console.log(green('opened ') + id); return;
   }
   if (sub === 'close') {                                          // journal close <id> <exit>
-    if (!a[1] && process.stdin.isTTY) { const op = t.filter(z => z.Status !== 'closed'); if (!op.length) throw new Error('No open trades'); const id = await choose('Close which trade?', op.map(z => ({ label: z.Id, value: z.Id, desc: z.Symbol + ' ' + z.Side + ' ' + z.Qty + ' @ ' + z.Entry }))); if (!id) throw new Error('cancelled'); a[1] = id; }
+    if (!a[1] && process.stdin.isTTY) { const op = t.filter(z => z.Status !== 'closed'); if (!op.length) throw new Error('No open trades'); const id = await choose('Close which trade?', op.map(z => ({ label: z.Id, value: z.Id, desc: z.Symbol + ' ' + z.Side + ' ' + z.Qty + ' @ ' + z.Entry, peek: async () => { const L = await glance(z.Symbol); try { const q = await priceOne(z.Symbol), pnl = (z.Side === 'long' ? q.price - +z.Entry : +z.Entry - q.price) * +z.Qty; L.push(dim('unrealised P/L  ') + (pnl >= 0 ? green : red)(num(pnl)) + dim('  (' + z.Side + ' ' + z.Qty + ' @ ' + z.Entry + ')')); } catch (e) {} return L; } }))); if (!id) throw new Error('cancelled'); a[1] = id; }
     if (a[1] && !a[2] && process.stdin.isTTY) a[2] = await ask(cyan('exit price') + dim(' › '));
     const x = t.find(z => z.Id === a[1]); if (!x || !+a[2]) throw new Error('usage: journal close <id> <exit>  (ids are shown by: journal)');
     const px = +a[2], pnl = (x.Side === 'long' ? px - +x.Entry : +x.Entry - px) * +x.Qty;
@@ -641,7 +671,7 @@ C.cnews = async a => {
 C.unlock = async () => { needLogin(); await unlockFlow({ ask: true }); };
 C.api = async a => {
   needLogin(); let picked = false;
-  if (!a[0]) { if (!TTY) throw new Error('usage: api <action> [\'{json}\']'); const v = await choose('Run which backend action?', ACT.map(x => ({ label: x.n, value: x.n, desc: '[' + x.m + '] ' + x.d }))); if (!v) throw new Error('cancelled'); a = [v]; picked = true; }
+  if (!a[0]) { if (!TTY) throw new Error('usage: api <action> [\'{json}\']'); const v = await choose('Run which backend action?', ACT.map(x => ({ label: x.n, value: x.n, desc: '[' + x.m + '] ' + x.d, pv: [bold(x.d), dim('module ') + x.m + dim('    access ') + badge(x.x) + ' ' + (RO.has(x.n) ? green('read-only') : amber('may write')), dim('run  ') + 'api ' + x.n] }))); if (!v) throw new Error('cancelled'); a = [v]; picked = true; }
   if (picked) { const j = await ask(cyan('params JSON') + dim(' (blank for none) › ')); if (j) a.push(j); }
   let p = {}; if (a[1]) { try { p = JSON.parse(a.slice(1).join(' ')); } catch (e) { throw new Error('params must be JSON'); } }
   const r = await api(a[0], p); console.log(JSON.stringify(r, null, 2));
@@ -711,7 +741,7 @@ C.stake = async a => {                                              // stake <am
   const x = await api('econStake', { amount: m, days: d, pin }); delete x.ok; ok('staked ' + kes(m) + ' / ' + d + 'd'); };
 C.unstake = async a => {
   needLogin(); const { f, r } = flags(a); let id = r[0];
-  if (!id) { const e = await api('econMine'); const st = (e.stakes || []).filter(x => x.status === 'active'); if (!st.length) throw new Error('no active stakes'); id = await choose('Unstake which?', st.map(x => ({ label: x.id, value: x.id, desc: kes(x.amt) + ' · ' + x.days + 'd · accrued ' + num(x.acc) }))); if (!id) throw new Error('cancelled'); }
+  if (!id) { const e = await api('econMine'); const st = (e.stakes || []).filter(x => x.status === 'active'); if (!st.length) throw new Error('no active stakes'); id = await choose('Unstake which?', st.map(x => ({ label: x.id, value: x.id, desc: kes(x.amt) + ' · ' + x.days + 'd · accrued ' + num(x.acc), pv: [bold(kes(x.amt)) + dim('  locked ' + x.days + ' days'), dim('accrued  ') + green(kes(x.acc)), dim('status   ') + x.status] }))); if (!id) throw new Error('cancelled'); }
   await sure(f, 'Unstake ' + bold(id) + dim('  (early exit may cost part of the yield)')); const pin = await askPin();
   const x = await api('econUnstake', { id, pin }); delete x.ok; ok('unstaked ' + dim(JSON.stringify(x))); };
 
@@ -1139,9 +1169,9 @@ C.help = C.man = async a => {
 C.explore = async () => {
   if (!TTY) return helpOverview();
   const opts = [].concat(
-    ENTRIES.map(e => ({ label: e.run, value: ['c', e.run], desc: e.d })),
-    MODS.map(m => ({ label: '◆ ' + m.id, value: ['m', m.id], desc: m.n + ' — module' })),
-    ACT.map(x => ({ label: x.n, value: ['a', x.n], desc: '[' + x.m + '] ' + x.d })));
+    ENTRIES.map(e => ({ label: e.run, value: ['c', e.run], desc: e.d, pv: [bold(cyan(e.u)) + lock(e), e.d, dim('group  ') + e.g, dim('try    ') + green((EX[e.run] || [e.run])[0])] })),
+    MODS.map(m => ({ label: '◆ ' + m.id, value: ['m', m.id], desc: m.n + ' — module', pv: [bold(m.n), dim('who  ') + m.who, dim('actions  ') + ACT.filter(a => a.m === m.id).length, dim('cli  ') + m.cli] })),
+    ACT.map(x => ({ label: x.n, value: ['a', x.n], desc: '[' + x.m + '] ' + x.d, pv: [bold(x.d), dim('module ') + x.m + dim('    access ') + badge(x.x) + ' ' + (RO.has(x.n) ? green('read-only') : amber('may write')), dim('run  ') + 'api ' + x.n] })));
   const v = await choose('Explore commands, modules & actions', opts, { rows: 11 });
   if (v) { console.log(); await C.help(v[0] === 'c' ? v[1].split(' ') : [v[1]]); }
 };
@@ -1226,20 +1256,44 @@ function welcome() {
 }
 
 /* ---------- arrow-key menu ---------- */
-let TICK = null, TICKFAIL = false, SPIN = 0;
+let TICK = null, TICKFAIL = false, SPIN = 0, SNAP = { q: [], news: [], at: 0, busy: 0 };
 async function loadTicker(cb) {
+  SNAP.at = Date.now();
   try {
     const [c, f] = await Promise.all([cryptoQuotes(['BTC', 'ETH']), forexQuotes()]);
-    TICK = c.map(x => bold(x.sym) + ' ' + num(x.price, 0) + ' ' + pct(x.chg)).join('   ') + '   ' + bold('USD/KES') + ' ' + num(f.find(x => x.sym === 'USD/KES').price);
-  } catch (e) { TICKFAIL = true; }
+    TICK = c.map(x => bold(x.sym) + ' ' + num(x.price, 0) + ' ' + pct(x.chg)).join('   ') + '   ' + bold('USD/KES') + ' ' + num(f.find(x => x.sym === 'USD/KES').price) + '   ' + bold('EUR/KES') + ' ' + num(f.find(x => x.sym === 'EUR/KES').price);
+    TICKFAIL = false;
+  } catch (e) { if (!TICK) TICKFAIL = true; }
+  try { const q = await Promise.all(['BTC', 'ETH', 'SOL', 'BNB'].map(x => bq(x).catch(() => null))); const g = q.filter(x => x && x.price != null); if (g.length) SNAP.q = g; } catch (e) {}
+  try { const n = await tmNews(); if (n.length) SNAP.news = n; } catch (e) {}
+  if (sess() && Date.now() - (SNAP.kat || 0) > 60000) { SNAP.kat = Date.now(); try { const r = await post('econMine'); if (r && r.bal != null) SNAP.kian = +r.bal; } catch (e) {} }
   cb();
+}
+/* live mini-dashboard that fills the free space under the menu */
+function snapLines(W, n) {
+  const out = [], T = W - 3; if (n < 7) return out;
+  out.push('');
+  if (!SNAP.q.length) { out.push('  ' + dim('loading live tiles ') + shimmer(SPIN)); return out; }
+  const k = T >= 96 ? 4 : T >= 70 ? 3 : 2, tl = SNAP.q.slice(0, k), bw = Math.floor((T - (k - 1)) / k);
+  const ps = tl.map((x, i) => {
+    const w = i === tl.length - 1 ? T - (bw + 1) * (tl.length - 1) : bw, up = x.chg != null ? x.chg >= 0 : true;
+    return pbox(x.sym + '/USDT', [bold(num(x.price, x.price < 10 ? 4 : 2)) + '  ' + pct(x.chg), spark(x.spark, w - 4, up) || dim('·····')], w, 4, false, '');
+  });
+  for (let r = 0; r < 4; r++) out.push(ps.map(p => p[r]).join(' '));
+  if (n >= 13 && SNAP.news.length) {
+    out.push('');
+    const items = SNAP.news.slice(0, Math.min(5, n - 10));
+    pbox('HEADLINES', items.map(x => dim(x.ts ? new Date(x.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '--:--') + ' ' + fg(BB, '◆') + ' ' + x.t + dim('  · ' + x.s)), T, items.length + 2, false, SNAP.at ? new Date(SNAP.at).toLocaleTimeString('en-GB') : '').forEach(l => out.push(l));
+  }
+  if (out.length + 2 <= n) out.push('', dim('  tip  t = full-screen terminal  ·  : = shell  ·  explore = search every command'));
+  return out.slice(0, n);
 }
 function waitKey(msg) {
   return new Promise(res => { process.stdout.write(dim(msg)); process.stdin.setRawMode(true); process.stdin.resume(); process.stdin.once('keypress', () => res()); });
 }
 function menu() {
   return new Promise(resolve => {
-    const open = { Markets: true }; let cur = 0, top = 0, busy = false;
+    const open = { Markets: true }; let cur = 0, top = 0, busy = false, rev = 0;
     const rows = () => { const r = []; GROUPS.forEach(g => { r.push({ t: 'g', g }); if (open[g]) ENTRIES.filter(e => e.g === g).forEach(e => r.push({ t: 'i', e, g })); }); return r; };
     const draw = () => {
       const W = Math.max(64, Math.min(process.stdout.columns || 80, 104)), H = process.stdout.rows || 30;
@@ -1248,32 +1302,33 @@ function menu() {
       const lg = logo();
       const head = ['', '  ' + lg[0] + '  ' + bold('FINANCE') + dim('  terminal v' + VERSION),
         '  ' + lg[1] + '  ' + dim('powered by ') + grad('ASAX CLOUD'),
-        '  ' + (s ? green('● ') + bold(u.name || u.code || 'signed in') + dim(u.role ? ' · ' + u.role : '') : amber('○ guest') + dim('  — open ASAX Cloud → login')) + dim('   ' + new Date().toLocaleTimeString('en-GB')) + (UPD ? '   ' + amber('⬆ v' + UPD + ' available · run: update') : ''),
+        '  ' + (s ? (Math.floor(Date.now() / 600) % 2 ? green('● ') : dim('● ')) + bold(u.name || u.code || 'signed in') + dim(u.role ? ' · ' + u.role : '') + (SNAP.kian != null ? dim('  ·  Kian ') + green('KES ' + num(SNAP.kian)) : '') : amber('○ guest') + dim('  — open ASAX Cloud → login')) + dim('   ' + new Date().toLocaleTimeString('en-GB')) + (UPD ? '   ' + amber('⬆ v' + UPD + ' available · run: update') : ''),
         '  ' + tick, dim('  ╶' + '─'.repeat(W - 4) + '╴')];
       const sel = R[cur], n = g => ENTRIES.filter(e => e.g === g).length;
       const info = sel.t === 'g' ? ['  ' + bold(sel.g) + dim(' — ' + GROUP_D[sel.g] + ' · ' + n(sel.g) + ' commands'), '  ' + dim(open[sel.g] ? '← collapse' : '→ expand')]
         : ['  ' + bold(cyan(sel.e.u)) + lock(sel.e), '  ' + sel.e.d + dim(sel.e.ask ? '   (will ask for details)' : '')];
       const key = (k, t) => bold(k) + dim(' ' + t);
-      const foot = [dim('  ╶' + '─'.repeat(W - 4) + '╴'), info[0], info[1], '  ' + [key('↑↓', 'move'), key('→/Enter', 'open·run'), key('←', 'back'), key(':', 'shell'), key('t', 'terminal'), key('h', 'help'), key('q', 'quit')].join(dim('  ·  '))];
+      const foot = [dim('  ╶' + '─'.repeat(W - 4) + '╴'), info[0], info[1], (sel.t === 'i' ? peekFor(sel.e) : '  ' + dim('◆ ') + dim('→ expand · Enter toggles')), '  ' + [key('↑↓', 'move'), key('→/Enter', 'open·run'), key('←', 'back'), key(':', 'shell'), key('t', 'terminal'), key('h', 'help'), key('q', 'quit')].join(dim('  ·  '))];
       const vis = Math.max(4, H - head.length - foot.length - 1);
       if (cur < top) top = cur; if (cur >= top + vis) top = cur - vis + 1;
       const tl = Math.max(1, Math.round(vis * vis / R.length)), ts = Math.floor(top / Math.max(1, R.length) * vis);
       const bar = i => R.length <= vis ? ' ' : (i >= ts && i < ts + tl ? cyan('█') : dim('│'));
       const body = R.slice(top, top + vis).map((r, i) => {
+        if (i * 1 >= rev) return '';
         const on = top + i === cur;
         if (r.t === 'g') { const t = ` ${open[r.g] ? '▾' : '▸'} ${r.g.toUpperCase()}  (${n(r.g)})  ${GROUP_D[r.g]}`; return (on ? inv(pad(tr(t, W - 3), W - 3)) : grad(tr(` ${open[r.g] ? '▾' : '▸'} ${r.g.toUpperCase()}`, 30)) + dim(`  (${n(r.g)})  ${GROUP_D[r.g]}`)) + ' ' + bar(i); }
         const lk = r.e.auth && !sess() ? ' [login]' : '', t = '     ' + pad(tr(r.e.u, 34), 36) + tr(r.e.d, W - 48) + lk;
         return (on ? inv(pad(tr(t, W - 3), W - 3)) : '     ' + pad(bold(tr(r.e.u, 34)), 36) + dim(tr(r.e.d, W - 48)) + amber(lk)) + ' ' + bar(i);
       });
-      while (body.length < vis) body.push('');
+      snapLines(W, vis - body.length).forEach(l => body.push(l)); while (body.length < vis) body.push('');
       process.stdout.write('\x1b[?25l\x1b[H' + head.concat(body, foot).map(l => l + '\x1b[K').join('\n') + '\x1b[J');
     };
-    const ti = setInterval(() => { if (!busy && !TICK && !TICKFAIL) { SPIN++; draw(); } }, 120);
+    const ti = setInterval(() => { if (busy) return; SPIN++; if (!SNAP.busy && Date.now() - SNAP.at > 20000) { SNAP.busy = 1; loadTicker(() => { SNAP.busy = 0; }); } if (rev < 80) rev += 3; else if (SPIN % 2) return; draw(); }, 100);
     const leave = v => {
       clearInterval(ti); process.stdin.removeListener('keypress', onKey); process.stdout.removeListener('resize', draw);
       process.stdin.setRawMode(false); process.stdin.pause(); process.stdout.write('\x1b[?25h\x1b[2J\x1b[H'); resolve(v);
     };
-    const back = () => { busy = false; process.stdin.on('keypress', onKey); process.stdin.setRawMode(true); process.stdin.resume(); process.stdout.write('\x1b[2J'); draw(); };
+    const back = () => { busy = false; rev = 0; process.stdin.on('keypress', onKey); process.stdin.setRawMode(true); process.stdin.resume(); process.stdout.write('\x1b[2J'); draw(); };
     const exec = async e => {
       busy = true; process.stdin.removeListener('keypress', onKey); process.stdin.setRawMode(false); process.stdout.write('\x1b[?25h\x1b[2J\x1b[H');
       try {
