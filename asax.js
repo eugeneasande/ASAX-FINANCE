@@ -1,1115 +1,641 @@
-#!/usr/bin/env node
-/* ASAX FINANCE terminal client v2 — powered by ASAX CLOUD
-   Zero dependencies. Needs Node 18+ (built-in fetch).
-   Install:  curl -fsSL https://finance.asax.co.ke/cli | bash
-*/
-'use strict';
-const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
+/* ======================================================================
+   ASAX FINANCE LIVE TERMINAL (v2.3)  —  run:  asax terminal   (or  asax terminal BTC)
+   A full-screen, real-time, keyboard-driven market workstation in the ASAX ACCOUNT look:
+   void-black canvas, lumen/silver type, green + red reserved for money, rounded panels with a travelling rim light.
+   Live tape · 7 views · candles/line charts · RSI/SMA · order book · heatmap · sessions · news · portfolio · OMNI journal · Kian.
+   ====================================================================== */
+const TH = { lumen: [244, 246, 251, 97], ink: [226, 229, 236, 97], silver: [163, 168, 181, 37], mute: [108, 114, 128, 90], ok: [155, 230, 180, 92], bad: [255, 138, 138, 91], warn: [255, 217, 138, 93], acc: [150, 165, 215, 96], rim: [58, 62, 74, 90] };
+const tc = (k, s) => NC ? String(s) : TC24 ? '\x1b[38;2;' + TH[k][0] + ';' + TH[k][1] + ';' + TH[k][2] + 'm' + s + '\x1b[39m' : '\x1b[' + TH[k][3] + 'm' + s + '\x1b[39m';
+const rgbf = (rgb, s, k) => NC ? String(s) : TC24 ? '\x1b[38;2;' + rgb[0] + ';' + rgb[1] + ';' + rgb[2] + 'm' + s + '\x1b[39m' : tc(k || 'silver', s);
+const bgf = (rgb, s, alt) => NC ? String(s) : TC24 ? '\x1b[48;2;' + rgb[0] + ';' + rgb[1] + ';' + rgb[2] + 'm' + s + '\x1b[49m' : (alt ? '\x1b[' + alt + 'm' + s + '\x1b[49m' : String(s));
+const BD = s => NC ? String(s) : '\x1b[1m' + s + '\x1b[22m';
+const mixc = (a, b, t) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
+const cf = (k, s, sh) => sh && TC24 && !NC ? rgbf(mixc(TH[k], [14, 15, 19], sh), s, k) : tc(k, s);
+const SELBG = [34, 37, 47];
 
-const VERSION = '2.2.1', BUILD = '2026-11-13';
-const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
-const DIR = path.join(os.homedir(), '.asax');
-const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
-fs.mkdirSync(DIR, { recursive: true }); F.upd = path.join(DIR, 'update.json');
+/* ---------- state ---------- */
+const TQ = {}, TD = { news: [], fng: null, kian: null, jr: null }, S = {};
+const TG = { crypto: [], forex: [], stocks: [], indices: [], nse: [] };
+const FXN = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/KES', 'EUR/KES', 'GBP/KES'];
+let TS = null, ALT = false;
+const NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', TON: 'Toncoin', LTC: 'Litecoin', DOT: 'Polkadot', AAPL: 'Apple', NVDA: 'NVIDIA', MSFT: 'Microsoft', TSLA: 'Tesla', AMZN: 'Amazon', GOOGL: 'Alphabet', META: 'Meta', '^GSPC': 'S&P 500', '^IXIC': 'Nasdaq Comp.', '^DJI': 'Dow Jones', '^FTSE': 'FTSE 100', 'SCOM.NR': 'Safaricom', 'EQTY.NR': 'Equity Group', 'KCB.NR': 'KCB Group', 'EABL.NR': 'EABL', 'EUR/USD': 'Euro / Dollar', 'GBP/USD': 'Pound / Dollar', 'USD/JPY': 'Dollar / Yen', 'USD/KES': 'Dollar / Shilling', 'EUR/KES': 'Euro / Shilling', 'GBP/KES': 'Pound / Shilling' };
+const YF = { 'EUR/USD': 'EURUSD=X', 'GBP/USD': 'GBPUSD=X', 'USD/JPY': 'JPY=X', 'USD/KES': 'KES=X', 'EUR/KES': 'EURKES=X', 'GBP/KES': 'GBPKES=X' };
+const ysym = s => YF[s] || (/^[A-Z]{3}\/[A-Z]{3}$/.test(s) ? s.replace('/', '') + '=X' : s);
+const TFS = [{ k: '5m', b: '5m', y: ['5m', '1d'] }, { k: '15m', b: '15m', y: ['15m', '5d'] }, { k: '1H', b: '1h', y: ['60m', '1mo'] }, { k: '4H', b: '4h', y: ['60m', '3mo'] }, { k: '1D', b: '1d', y: ['1d', '1y'] }, { k: '1W', b: '1w', y: ['1wk', '5y'] }];
+const VN = { 1: 'OVERVIEW', 2: 'CRYPTO', 3: 'EQUITIES', 4: 'FOREX', 5: 'HEATMAP', 6: 'NEWS', 7: 'PORTFOLIO' };
+const EXCH = [['NSE Nairobi', 'Africa/Nairobi', 540, 900], ['LSE London', 'Europe/London', 480, 990], ['Xetra Frankfurt', 'Europe/Berlin', 540, 1050], ['NYSE New York', 'America/New_York', 570, 960], ['TSE Tokyo', 'Asia/Tokyo', 540, 900]];
 
-/* ---------- tiny helpers ---------- */
-const NC = process.env.FORCE_COLOR ? false : (!process.stdout.isTTY || process.env.NO_COLOR);
-const c = (n, s) => NC ? String(s) : `\x1b[${n}m${s}\x1b[0m`;
-const green = s => c(32, s), red = s => c(31, s), dim = s => c(90, s), cyan = s => c(36, s), amber = s => c(33, s), bold = s => c(1, s);
-const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
-const writeJSON = (f, v, mode) => fs.writeFileSync(f, JSON.stringify(v, null, 2), { mode: mode || 0o644 });
-const cfg = Object.assign({
-  crypto: ['BTC', 'ETH', 'SOL', 'BNB', 'XRP'],
-  stocks: ['AAPL', 'NVDA', 'MSFT', 'TSLA'],
-  indices: ['^GSPC', '^IXIC', '^DJI'],
-  nse: ['SCOM.NR', 'EQTY.NR', 'KCB.NR'],          // Yahoo symbols — edit in ~/.asax/config.json
-  feeds: ['https://www.capitalfm.co.ke/business/feed/'],
-  refreshSec: 5
-}, readJSON(F.cfg, {}));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const num = (n, d = 2) => n == null || isNaN(n) ? '-' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const pct = n => n == null || isNaN(n) ? dim('   -   ') : (n >= 0 ? green('▲ +' + n.toFixed(2) + '%') : red('▼ ' + n.toFixed(2) + '%'));
-const pad = (s, n) => { s = String(s); const v = s.replace(/\x1b\[[0-9;]*m/g, ''); return s + ' '.repeat(Math.max(0, n - v.length)); };
-const rpad = (s, n) => { s = String(s); const v = s.replace(/\x1b\[[0-9;]*m/g, ''); return ' '.repeat(Math.max(0, n - v.length)) + s; };
+function newState() {
+  return { view: 1, prev: 1, fid: null, sel: {}, top: {}, tick: 0, cmd: null, hist: [], help: false, toast: null, dead: false, ivs: [], det: null, pl: [], tape: { t: 0, a: [] }, pfC: { t: 0, rows: [] }, sc: null, dev: null };
+}
+const sp = () => FR[TS.tick % FR.length];
+const ses = () => { const n = Date.now(); if (!TS.sc || n - TS.sc.t > 3000) TS.sc = { t: n, v: sess() }; return TS.sc.v; };
+const toast = (m, k) => { TS.toast = { m, k: k || 'ok', t: Date.now() }; };
 
-/* ---------- UI toolkit: gradients, boxes, spinners, skeleton loaders, dropdowns ---------- */
-const strip = s => String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
-const vlen = s => strip(s).length;
-const TTY = !!(process.stdout.isTTY && process.stdin.isTTY);
-const TRUE = !NC && /truecolor|24bit/i.test(process.env.COLORTERM || '');
-const BA = [56, 189, 248], BB = [168, 85, 247];
-const fg = (rgb, s) => NC ? String(s) : TRUE ? `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${s}\x1b[0m` : cyan(s);
-const grad = (s, a = BA, b = BB) => {
-  if (!TRUE) return bold(cyan(s));
-  const L = [...String(s)];
-  return L.map((ch, i) => fg(a.map((v, k) => Math.round(v + (b[k] - v) * (L.length < 2 ? 0 : i / (L.length - 1)))), ch)).join('');
-};
-const inv = s => NC ? '› ' + s : '\x1b[7m' + s + '\x1b[0m';
-const clip = (s, n) => {
-  s = String(s); if (vlen(s) <= n) return s;
-  let out = '', v = 0; const re = /\x1b\[[0-9;?]*[A-Za-z]|[\s\S]/g; let m;
-  while ((m = re.exec(s))) { if (m[0][0] === '\x1b') { out += m[0]; continue; } if (v >= n - 1) break; out += m[0]; v++; }
-  return out + '…' + (NC ? '' : '\x1b[0m');
-};
-const wrap = (t, w) => { const o = []; let l = ''; String(t).split(/\s+/).forEach(x => { if ((l + ' ' + x).trim().length > w) { o.push(l); l = x; } else l = (l + ' ' + x).trim(); }); if (l) o.push(l); return o; };
-const termW = () => Math.max(60, Math.min(process.stdout.columns || 100, 110));
-function box(lines, o = {}) {
-  const title = o.title || '', col = o.color || cyan, mx = termW() - 6;
-  const inner = Math.min(mx, Math.max(o.w || 0, vlen(title) + 4, ...lines.map(vlen)));
-  const top = col('╭─ ') + (title ? bold(title) + ' ' : '') + col('─'.repeat(Math.max(1, inner - vlen(title) - (title ? 1 : 2))) + '╮');
-  return ['  ' + top].concat(lines.map(l => '  ' + col('│ ') + pad(clip(l, inner), inner) + col(' │')), ['  ' + col('╰' + '─'.repeat(inner + 2) + '╯')]).join('\n');
+/* ---------- data ---------- */
+function tset(sym, kind, p) {
+  const q = TQ[sym] || (TQ[sym] = { sym, kind, price: null, chg: null, spark: [], hi: null, lo: null, vol: null, fl: 0, fd: 0 });
+  if (p.price != null && isFinite(p.price)) { if (q.price != null && p.price !== q.price) { q.fl = Date.now(); q.fd = p.price > q.price ? 1 : -1; } q.price = +p.price; }
+  for (const k of ['chg', 'hi', 'lo', 'vol']) if (p[k] != null && isFinite(p[k])) q[k] = +p[k];
+  if (p.cur) q.cur = p.cur;
+  if (p.spark && p.spark.length > 1) q.spark = p.spark;
+  q.t = Date.now(); return q;
 }
-const meter = n => { if (n == null || isNaN(n)) return dim('·····'); const k = Math.min(5, Math.max(1, Math.round(Math.abs(n)))); return (n >= 0 ? green : red)('█'.repeat(k)) + dim('░'.repeat(5 - k)); };
-function table(head, rows) {
-  const w = head.map((h, i) => Math.max(h.length, ...rows.map(r => vlen(r[i]))));
-  console.log('  ' + bold(cyan(head.map((h, i) => pad(h, w[i])).join('   '))));
-  console.log('  ' + dim(w.map(n => '─'.repeat(n)).join('───')));
-  rows.forEach(r => console.log('  ' + r.map((x, i) => pad(x, w[i])).join('   ')));
-}
-const FR = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const shimmer = i => { const n = 14, p = i % (n * 2 - 2), pos = p < n ? p : n * 2 - 2 - p; let o = ''; for (let j = 0; j < n; j++) { const d = Math.abs(j - pos); o += d === 0 ? fg(BA, '━') : d === 1 ? cyan('━') : dim('─'); } return o; };
-const skel = (i, k) => dim('    ' + [9, 12, 10, 8].map((w, c) => { let o = ''; for (let j = 0; j < w; j++) { const x = (i * 2 + j + k * 3 + c * 5) % 34; o += x < 3 ? '▓' : x < 6 ? '▒' : '░'; } return o; }).join('   '));
-async function spin(label, p, rows = 0) {            // animated spinner + shimmer bar + optional skeleton rows
-  if (NC || !process.stdout.isTTY) return p;
-  const out = process.stdout, t0 = Date.now(); let i = 0, drawn = 0;
-  const frame = () => {
-    const L = ['  ' + grad(FR[i % FR.length]) + ' ' + label + dim('  ' + ((Date.now() - t0) / 1000).toFixed(1) + 's  ') + shimmer(i)];
-    for (let k = 0; k < rows; k++) L.push(skel(i, k));
-    out.write((drawn ? '\x1b[' + drawn + 'A' : '') + L.map(l => '\r\x1b[2K' + l).join('\n') + '\n'); drawn = L.length; i++;
-  };
-  out.write('\x1b[?25l'); frame(); const iv = setInterval(frame, 80);
-  try { return await p; } finally { clearInterval(iv); out.write('\x1b[' + drawn + 'A\x1b[J\x1b[?25h'); }
-}
-process.on('exit', () => { if (process.stdout.isTTY) process.stdout.write('\x1b[?25h'); });
-/* dropdown: boxed list, type to filter, ↑↓ PgUp/PgDn Home/End, Enter selects, Esc cancels. resolves value or null */
-function choose(title, opts, o = {}) {
-  if (!TTY || !opts.length) return Promise.resolve(null);
-  return new Promise(resolve => {
-    const inp = process.stdin, out = process.stdout;
-    const W = Math.max(54, Math.min(out.columns || 80, 88)), IW = W - 6, VIS = Math.max(4, Math.min(o.rows || 9, (out.rows || 24) - 7));
-    let q = '', cur = 0, top = 0, drawn = 0;
-    const saved = inp.listeners('keypress'); saved.forEach(l => inp.removeListener('keypress', l));
-    readline.emitKeypressEvents(inp);
-    const wasRaw = inp.isRaw, wasPaused = inp.isPaused();
-    inp.setRawMode(true); inp.resume();
-    const L = () => { const t = q.toLowerCase(); return t ? opts.filter(x => (x.label + ' ' + (x.desc || '') + ' ' + (x.group || '')).toLowerCase().includes(t)) : opts; };
-    const lw = Math.min(26, Math.max(...opts.map(x => String(x.label).length)) + 1);
-    const row = s => cyan('  │ ') + pad(clip(s, IW), IW) + cyan(' │');
-    const draw = () => {
-      const l = L(); cur = Math.max(0, Math.min(cur, l.length - 1)); if (cur < top) top = cur; if (cur >= top + VIS) top = cur - VIS + 1;
-      const lines = [cyan('  ╭─ ') + bold(title) + ' ' + cyan('─'.repeat(Math.max(1, IW - vlen(title) - 1)) + '╮'),
-        row((q ? bold(q) : dim('type to filter…')) + cyan('▏')), cyan('  ├' + '─'.repeat(IW + 2) + '┤')];
-      for (let k = 0; k < VIS; k++) {
-        const x = l[top + k]; if (!x) { lines.push(row('')); continue; }
-        const lab = pad(clip(String(x.label), lw), lw);
-        if (top + k === cur) lines.push(cyan('  │ ') + inv(pad(clip(' ▸ ' + lab + ' ' + (x.desc || ''), IW), IW)) + cyan(' │'));
-        else lines.push(row('   ' + bold(cyan(lab)) + ' ' + dim(x.desc || '')));
-      }
-      lines.push(cyan('  ├' + '─'.repeat(IW + 2) + '┤'));
-      lines.push(row(dim((l.length ? (cur + 1) + '/' + l.length : 'no matches') + '  ·  ↑↓ move  ·  Enter select  ·  Esc cancel' + (top + VIS < l.length ? '  ▾' : ''))));
-      lines.push(cyan('  ╰' + '─'.repeat(IW + 2) + '╯'));
-      out.write('\x1b[?25l' + (drawn ? '\x1b[' + drawn + 'A' : '') + lines.map(s => '\r\x1b[2K' + s).join('\n') + '\n'); drawn = lines.length;
-    };
-    const done = v => {
-      inp.removeListener('keypress', onKey); saved.forEach(l => inp.on('keypress', l));
-      inp.setRawMode(!!wasRaw); if (wasPaused) inp.pause();
-      out.write('\x1b[' + drawn + 'A\x1b[J\x1b[?25h');
-      if (v) console.log('  ' + green('✔ ') + dim(title + ' › ') + bold(v.label));
-      resolve(v ? v.value : null);
-    };
-    const onKey = (s, k) => {
-      k = k || {}; const l = L();
-      if (k.name === 'escape' || (k.ctrl && (k.name === 'c' || k.name === 'd'))) return done(null);
-      if (k.name === 'return' || k.name === 'enter') return l.length ? done(l[cur]) : undefined;
-      if (k.name === 'up') cur = cur > 0 ? cur - 1 : l.length - 1;
-      else if (k.name === 'down') cur = cur < l.length - 1 ? cur + 1 : 0;
-      else if (k.name === 'pageup') cur = Math.max(0, cur - VIS);
-      else if (k.name === 'pagedown') cur = Math.min(l.length - 1, cur + VIS);
-      else if (k.name === 'home') cur = 0; else if (k.name === 'end') cur = l.length - 1;
-      else if (k.name === 'backspace') { q = q.slice(0, -1); cur = 0; top = 0; }
-      else if (s && s.length === 1 && s >= ' ' && !k.ctrl && !k.meta) { q += s; cur = 0; top = 0; }
-      else return;
-      draw();
-    };
-    inp.on('keypress', onKey); draw();
-  });
-}
-const LOGO = [' ▄▀█ █▀ ▄▀█ ▀▄▀', ' █▀█ ▄█ █▀█ █ █'];
-const logo = () => LOGO.map(l => grad(l));
-const LABEL = { lookup: 'Looking up staff code', login: 'Verifying credentials', logout: 'Signing out', secUnlock: 'Verifying master key', tradeList: 'Loading your trades', tradeSave: 'Saving trade', finOverview: 'Reading finance overview', payMine: 'Fetching payslips', econMine: 'Loading Kian wallet', econCheckin: 'Claiming check-in bonus', econCompany: 'Loading company fund', news: 'Pulling the news feed', ping: 'Pinging ASAX Cloud' };
-
-const hget = async (url, opt) => {
-  const r = await fetch(url, Object.assign({ headers: { 'User-Agent': 'Mozilla/5.0 ASAX-CLI/' + VERSION } }, opt));
-  if (!r.ok) throw new Error(url.split('/')[2] + ' HTTP ' + r.status);
-  return r;
-};
-
-/* ---------- ASAX CLOUD (Apps Script) ---------- */
-const sess = () => readJSON(F.session, null);
-const deviceId = () => {      // one stable id per install, so Sentinel recognises this terminal after you approve it once
-  let d = readJSON(F.device, null);
-  if (!d || !d.id) { d = { id: 'cli-' + require('crypto').randomBytes(8).toString('hex') }; writeJSON(F.device, d, 0o600); }
-  return d.id;
-};
-const fp = () => ({           // device signature sent to ASAX Sentinel
-  d: deviceId(), dt: 'cli', dn: 'ASAX CLI · ' + os.hostname(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
-  lg: (/^[a-z]{2}/i.exec(process.env.LANG || '') || ['en'])[0].toLowerCase(), hr: new Date().getHours(), bot: 0, ip: '', cc: '', rg: '', la: null, lo: null,
-  sp: { os: os.platform() + ' ' + os.release(), node: process.version, cli: VERSION }
-});
-async function post(action, params) {
-  const s = sess();
-  const res = await fetch(BACKEND, {
-    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(Object.assign({ action, token: s ? s.token : '', fp: fp() }, params || {}))
-  });
-  const text = await res.text();
-  let j; try { j = JSON.parse(text); } catch (e) { throw new Error('Server sent an unexpected reply (is the Apps Script deployed as a Web app?)'); }
-  if (!j.ok) {
-    const e = new Error(j.error || 'Request failed'); e.code = j.code || 'ERR'; e.sec = j.sec || null;
-    if (e.code === 'AUTH' && s) { fs.rmSync(F.session, { force: true }); e.message += ' — session cleared, run: login'; }
-    throw e;
-  }
-  return j;
-}
-/* ASAX Sentinel: a new device must be approved with your 6-digit master key (same as the web app) */
-async function unlockFlow(lock) {
-  const now = Date.now();
-  if (lock.adm) throw new Error('Locked until an administrator releases it: ' + (lock.why || ''));
-  if (lock.until && lock.until > now) throw new Error('Locked for another ' + Math.ceil((lock.until - now) / 60000) + ' min: ' + (lock.why || ''));
-  console.log(amber('\n! ASAX Sentinel: ') + (lock.ask ? 'new device "ASAX CLI" — approve it with your master key.' : (lock.why || 'identity check failed')));
-  if (lock.ask && lock.deadline) console.log(dim('  you have until ' + new Date(lock.deadline).toLocaleTimeString() + ' before it is locked down'));
-  for (;;) {
-    const key = await ask('master key (6 digits, blank to cancel): ', true);
-    if (!key) throw new Error('Device not approved.');
-    try { await post('secUnlock', { key }); console.log(green('device approved')); return; }
-    catch (e) { if (e.code !== 'KEY') throw e; console.log(red(e.message)); }
-  }
-}
-async function api(action, params) {
-  try { return await spin(LABEL[action] || 'Calling ' + action, post(action, params), 2); }
-  catch (e) {
-    if (e.code === 'LOCKDOWN' && e.sec && action !== 'secUnlock') { await unlockFlow(e.sec); return spin(LABEL[action] || 'Calling ' + action, post(action, params), 2); }
-    throw e;
-  }
-}
-const needLogin = () => { if (!sess()) throw new Error('Not signed in. Run: login'); };
-
-/* ---------- prompts ---------- */
-let rl = null;
-function ask(q, hidden) {
-  return new Promise(res => {
-    const own = !rl;
-    const r = rl || readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (hidden) {
-      const w = r._writeToOutput; r._writeToOutput = s => { if (s.includes(q)) w.call(r, s); };
-      r.question(q, a => { r._writeToOutput = w; process.stdout.write('\n'); if (own) r.close(); res(a.trim()); });
-    } else r.question(q, a => { if (own) r.close(); res(a.trim()); });
-  });
-}
-
-/* ---------- market data ---------- */
-async function cryptoQuotes(list) {
+const jget = async (u, ms) => (await hget(u, { signal: AbortSignal.timeout(ms || 8000) })).json();
+async function fCrypto() {
+  const L = TG.crypto; if (!L.length) return; let rows;
   try {
-    const out = [];
-    for (const s of list) {
-      const j = await (await hget('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=' + s + 'USDT')).json();
-      out.push({ sym: s, price: +j.lastPrice, chg: +j.priceChangePercent, vol: +j.quoteVolume });
-    }
-    return out;
-  } catch (e) {                                    // fallback: CoinGecko
-    const ids = { BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana', BNB: 'binancecoin', XRP: 'ripple' };
-    const q = list.map(s => ids[s] || s.toLowerCase()).join(',');
-    const j = await (await hget(`https://api.coingecko.com/api/v3/simple/price?ids=${q}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`)).json();
-    return list.map(s => { const d = j[ids[s] || s.toLowerCase()] || {}; return { sym: s, price: d.usd, chg: d.usd_24h_change, vol: d.usd_24h_vol }; });
-  }
+    const j = await jget('https://data-api.binance.vision/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(L.map(s => s + 'USDT'))));
+    rows = j.map(x => ({ sym: x.symbol.replace(/USDT$/, ''), price: +x.lastPrice, chg: +x.priceChangePercent, hi: +x.highPrice, lo: +x.lowPrice, vol: +x.quoteVolume }));
+  } catch (e) { rows = (await cryptoQuotes(L)).map(x => ({ sym: x.sym, price: x.price, chg: x.chg, vol: x.vol })); }
+  rows.forEach(r => tset(r.sym, 'crypto', r));
 }
-async function yahoo(list) {
-  return Promise.all(list.map(async s => {
+async function fCryptoSpark() {
+  await Promise.all(TG.crypto.map(async s => { try { const k = await jget('https://data-api.binance.vision/api/v3/klines?symbol=' + s + 'USDT&interval=1h&limit=48'); tset(s, 'crypto', { spark: k.map(x => +x[4]) }); } catch (e) {} }));
+}
+async function yq(sym, kind) {
+  const j = await jget('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ysym(sym)) + '?interval=15m&range=1d');
+  const r = j.chart.result[0], m = r.meta, cl = ((r.indicators.quote[0] || {}).close || []).filter(x => x != null), prev = m.chartPreviousClose || m.previousClose;
+  tset(sym, kind, { price: m.regularMarketPrice, chg: prev ? (m.regularMarketPrice - prev) / prev * 100 : null, hi: m.regularMarketDayHigh, lo: m.regularMarketDayLow, vol: m.regularMarketVolume, cur: m.currency, spark: cl });
+}
+async function fYahoo(kind) { const res = await Promise.allSettled(TG[kind].map(s => yq(s, kind))); if (res.length && res.every(x => x.status === 'rejected')) throw new Error('no data'); }
+async function fForex() {
+  try { await fYahoo('forex'); if (TG.forex.some(s => TQ[s] && TQ[s].price != null)) return; } catch (e) {}
+  (await forexQuotes()).forEach(x => { if (TG.forex.includes(x.sym)) tset(x.sym, 'forex', x); });
+}
+async function fFng() { const d = (await jget('https://api.alternative.me/fng/?limit=1')).data[0]; TD.fng = { v: +d.value, c: d.value_classification }; }
+async function fNews() {
+  const items = [];
+  try { (await jget('https://min-api.cryptocompare.com/data/v2/news/?lang=EN')).Data.slice(0, 25).forEach(x => items.push({ t: x.title, s: x.source, ts: x.published_on * 1000, u: x.url })); } catch (e) {}
+  for (const f of cfg.feeds || []) {
     try {
-      const m = (await (await hget('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?interval=1d&range=1d')).json()).chart.result[0].meta;
-      const prev = m.chartPreviousClose || m.previousClose;
-      return { sym: s, price: m.regularMarketPrice, chg: prev ? (m.regularMarketPrice - prev) / prev * 100 : null, cur: m.currency };
-    } catch (e) { return { sym: s, price: null, chg: null }; }
-  }));
+      const xml = await (await hget(f, { signal: AbortSignal.timeout(8000) })).text();
+      [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 8).forEach(m => {
+        const t = (m[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1], d = (m[1].match(/<pubDate>(.*?)<\/pubDate>/) || [])[1], u = (m[1].match(/<link>(?:<!\[CDATA\[)?\s*([^<\s]+)/) || [])[1];
+        if (t) items.push({ t: t.replace(/&amp;/g, '&').replace(/&#8217;/g, "'").replace(/&#8211;/g, '-').trim(), s: f.split('/')[2].replace('www.', ''), ts: d ? Date.parse(d) : 0, u });
+      });
+    } catch (e) {}
+  }
+  if (!items.length) throw new Error('no headlines');
+  TD.news = items.sort((a, b) => b.ts - a.ts).slice(0, 60);
 }
-async function forexQuotes() {
-  const j = await (await hget('https://open.er-api.com/v6/latest/USD')).json(), r = j.rates;
-  return [['EUR/USD', 1 / r.EUR], ['GBP/USD', 1 / r.GBP], ['USD/JPY', r.JPY], ['USD/KES', r.KES], ['EUR/KES', r.KES / r.EUR], ['GBP/KES', r.KES / r.GBP]]
-    .map(([sym, price]) => ({ sym, price, chg: null }));
+async function fPf() {
+  const pf = readJSON(F.pf, {}), extra = Object.keys(pf).filter(s => !Object.keys(TG).some(g => TG[g].includes(s)));
+  await Promise.all(extra.map(async s => { try { const q = await priceOne(s); if (q && q.price != null) tset(s, 'pf', q); } catch (e) {} }));
 }
-const SECTIONS = {
-  crypto: async () => cryptoQuotes(cfg.crypto), stocks: async () => yahoo(cfg.stocks),
-  indices: async () => yahoo(cfg.indices), nse: async () => yahoo(cfg.nse), forex: forexQuotes
-};
-const showQuotes = (title, q) => {
-  console.log('\n  ' + grad('▌ ' + title.toUpperCase()) + dim('  ' + q.length + ' symbols · ' + new Date().toLocaleTimeString('en-GB')));
-  table(['SYMBOL', 'PRICE', 'CHG 24H', 'MOVE'], q.map(x => [bold(x.sym), rpad(num(x.price, x.price < 10 ? 4 : 2), 12), pct(x.chg), meter(x.chg)]));
-};
-async function priceOne(sym) {
-  sym = sym.toUpperCase();
-  if (cfg.crypto.includes(sym) || /^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|TON|LTC|DOT)$/.test(sym)) return (await cryptoQuotes([sym]))[0];
-  if (/^[A-Z]{3}\/[A-Z]{3}$/.test(sym)) return (await forexQuotes()).find(x => x.sym === sym) || { sym, price: null };
-  return (await yahoo([sym]))[0];
+async function fKian() { if (!sess()) { TD.kian = null; return; } const r = await post('econMine'); TD.kian = { bal: +r.bal || 0, n: r.streak ? r.streak.n : 0, done: !!(r.streak && r.streak.done) }; }
+async function fJournal() { if (!sess()) { TD.jr = null; return; } const r = await post('tradeList'); TD.jr = r.trades || []; }
+function job(name, ms, fn) {
+  const st = S[name] = { ok: null, t: 0, busy: false, ms: 0, err: '' };
+  const go = async () => {
+    if (st.busy || !TS || TS.dead) return; st.busy = true; const t0 = Date.now();
+    try { await fn(); st.ok = true; st.err = ''; } catch (e) { st.ok = false; st.err = e.message; }
+    st.t = Date.now(); st.ms = st.t - t0; st.busy = false;
+  };
+  st.go = go; go(); TS.ivs.push(setInterval(go, ms));
 }
 
-/* ---------- commands ---------- */
-const C = {};
-C.clear = async () => process.stdout.write('\x1b[2J\x1b[H');
-C.exit = C.quit = async () => { if (rl) rl.close(); process.exit(0); };
-
-const SK = k => k === 'forex' ? 6 : (cfg[k] || []).length || 4;
-for (const k of ['crypto', 'forex', 'stocks', 'indices', 'nse']) C[k] = async () => showQuotes(k, await spin('Fetching ' + k + ' quotes', SECTIONS[k](), SK(k)));
-C.markets = C.ls = async () => { for (const k of ['crypto', 'forex', 'stocks', 'indices']) { try { showQuotes(k, await spin('Fetching ' + k + ' quotes', SECTIONS[k](), SK(k))); } catch (e) { console.log(red(k + ': ' + e.message)); } } };
-C.top = C.crypto;
-C.price = async a => {
-  if (!a.length) {
-    const opts = [].concat(cfg.crypto, cfg.stocks, cfg.nse, cfg.indices, ['EUR/USD', 'USD/KES']).map(x => ({ label: x, value: x, desc: cfg.crypto.includes(x) ? 'crypto' : cfg.nse.includes(x) ? 'NSE' : cfg.indices.includes(x) ? 'index' : /\//.test(x) ? 'forex' : 'stock' }));
-    opts.push({ label: 'Custom…', value: '__c', desc: 'type your own symbols' });
-    const v = await choose('Quote which symbol?', opts);
-    if (!v) throw new Error('usage: price <SYM...>');
-    a = v === '__c' ? (await ask(cyan('symbols') + dim(' › '))).split(/\s+/).filter(Boolean) : [v];
-    if (!a.length) throw new Error('usage: price <SYM...>');
-  }
-  const q = await spin('Looking up ' + a.join(', '), Promise.all(a.map(priceOne)), a.length); showQuotes('quotes', q);
-};
-C.watch = async a => {
-  const list = a.length ? a : null; let first = true;
-  let stop = false; const onInt = () => { stop = true; }; process.once('SIGINT', onInt);
-  while (!stop) {
-    try {
-      const pr = list ? Promise.all(list.map(priceOne)) : Promise.all([cryptoQuotes(cfg.crypto), forexQuotes()]).then(x => x[0].concat(x[1])); const out = first ? await spin('Connecting to live feed', pr, 5) : await pr; first = false;
-      process.stdout.write('\x1b[2J\x1b[H'); showQuotes('live · ' + new Date().toLocaleTimeString(), out);
-      console.log(dim('\nCtrl-C to exit'));
-    } catch (e) { console.log(red(e.message)); }
-    for (let i = 0; i < cfg.refreshSec * 10 && !stop; i++) await sleep(100);
-  }
-  console.log();
-};
-C.news = async a => {
-  const n = +a[0] || 12, items = [];
-  await spin('Gathering headlines from every feed', (async () => {
-    try { (await (await hget('https://min-api.cryptocompare.com/data/v2/news/?lang=EN')).json()).Data.slice(0, n).forEach(x => items.push({ t: x.title, s: x.source, ts: x.published_on * 1000 })); } catch (e) {}
-    for (const f of cfg.feeds) {
+/* ---------- symbol detail: candles, depth ---------- */
+function openDetail(sym) {
+  sym = String(sym).toUpperCase();
+  const kind = TG.crypto.includes(sym) ? 'crypto' : (/[\/^.=]/.test(sym) || ['stocks', 'indices', 'nse', 'forex'].some(g => TG[g].includes(sym))) ? 'yahoo' : null;
+  if (TS.view !== 8) TS.prev = TS.view;
+  TS.det = { sym, kind, tf: TS.det && TS.det.sym === sym ? TS.det.tf : 2, mode: TS.det ? TS.det.mode : 'c', bars: null, book: null, err: '', req: 0, pxT: 0, bkT: 0 };
+  TS.view = 8; TS.fid = 'chart'; loadBars(); detTick(true);
+}
+async function loadBars() {
+  const D = TS.det; if (!D) return; const my = ++D.req, T = TFS[D.tf]; D.err = '';
+  try {
+    let bars = null;
+    if (D.kind !== 'yahoo' && /^[A-Z0-9]{2,10}$/.test(D.sym)) {
       try {
-        const xml = await (await hget(f)).text();
-        [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 6).forEach(m => {
-          const t = (m[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1], d = (m[1].match(/<pubDate>(.*?)<\/pubDate>/) || [])[1];
-          if (t) items.push({ t: t.replace(/&amp;/g, '&').replace(/&#8217;/g, "'"), s: f.split('/')[2].replace('www.', ''), ts: d ? Date.parse(d) : 0 });
-        });
-      } catch (e) {}
+        const k = await jget('https://data-api.binance.vision/api/v3/klines?symbol=' + D.sym + 'USDT&interval=' + T.b + '&limit=200');
+        bars = k.map(x => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] })); D.kind = 'crypto';
+      } catch (e) { if (D.kind === 'crypto') throw e; }
     }
-  })(), 6);
-  console.log('\n  ' + grad('▌ HEADLINES') + dim('  ' + Math.min(n, items.length) + ' latest'));
-  items.sort((x, y) => y.ts - x.ts).slice(0, n).forEach(x => console.log(`  ${dim(new Date(x.ts).toISOString().slice(5, 16).replace('T', ' '))}  ${cyan('◆')} ${bold(x.t)} ${dim('· ' + x.s)}`));
-  if (!items.length) console.log(dim('  No headlines (network blocked?)'));
-};
-C.calc = async a => {
-  const e = a.join(' '); if (!/^[0-9+\-*/().%\s,e^]+$/i.test(e)) throw new Error('numbers and + - * / ( ) % only');
-  console.log(cyan(String(Function('"use strict";return (' + e.replace(/\^/g, '**') + ')')())));
-};
-
-C.pf = async a => {
-  const pf = readJSON(F.pf, {});
-  if (a[0] === 'add') { const [, s, q, cost] = a; if (!s || !+q || !+cost) throw new Error('usage: pf add <SYM> <qty> <cost>'); pf[s.toUpperCase()] = { qty: +q, cost: +cost }; writeJSON(F.pf, pf); console.log(green('saved ') + s.toUpperCase()); return; }
-  if (a[0] === 'rm') { if (!a[1] && process.stdin.isTTY) { const k = Object.keys(pf); if (!k.length) throw new Error('Portfolio is empty'); a[1] = await choose('Remove which position?', k.map(x => ({ label: x, value: x, desc: pf[x].qty + ' @ ' + pf[x].cost }))); if (!a[1]) throw new Error('cancelled'); } delete pf[(a[1] || '').toUpperCase()]; writeJSON(F.pf, pf); console.log(green('removed')); return; }
-  const syms = Object.keys(pf); if (!syms.length) return console.log(dim('Empty. Add one: pf add BTC 0.5 60000'));
-  const q = await spin('Valuing your portfolio', Promise.all(syms.map(priceOne)), syms.length); let tv = 0, tc = 0;
-  table(['SYMBOL', 'QTY', 'COST', 'PRICE', 'VALUE', 'P/L'], q.map(x => {
-    const p = pf[x.sym], v = (x.price || 0) * p.qty, cst = p.cost * p.qty; tv += v; tc += cst; const pl = cst ? (v - cst) / cst * 100 : null;
-    return [bold(x.sym), rpad(num(p.qty, 4), 10), rpad(num(p.cost), 10), rpad(num(x.price), 10), rpad(num(v), 12), pct(pl)];
-  }));
-  console.log(dim('\nTOTAL ') + bold(num(tv)) + '  ' + pct(tc ? (tv - tc) / tc * 100 : null));
-};
-C.note = async a => { if (!a.length) throw new Error('usage: note <text>'); fs.appendFileSync(F.notes, new Date().toISOString() + '  ' + a.join(' ') + '\n'); console.log(green('noted')); };
-C.notes = async () => console.log(fs.existsSync(F.notes) ? fs.readFileSync(F.notes, 'utf8') : dim('No notes'));
-C.config = async () => console.log(F.cfg + '\n' + JSON.stringify(cfg, null, 2));
-
-/* --- cloud --- */
-const ROLE_D = { CEO: 'full control · final approvals · company fund', Admin: 'system administration · security · engine', Manager: 'team oversight · can view everyone\'s pay', HR: 'salaries · first stage of payroll approval', Finance: 'prepare & release payroll · expenses', Accountant: 'prepare & release payroll · expense checks' };
-C.login = async () => {
-  console.log('\n  ' + grad('▌ SIGN IN') + dim('  ASAX CLOUD'));
-  const code = await ask(cyan('  staff code') + dim(' › '));
-  if (!code) throw new Error('cancelled');
-  const lk = await api('lookup', { code });
-  const nm = (lk.user && lk.user.name) || lk.name; if (nm) console.log('  ' + dim('welcome, ') + bold(nm));
-  let roles = lk.roles || (lk.user && lk.user.roles) || []; roles = (Array.isArray(roles) ? roles : String(roles).split(/[,;]+/)).map(x => x.trim()).filter(Boolean);
-  let role;
-  if (roles.length > 1 && TTY) { role = await choose('Sign in as which role?', roles.map(x => ({ label: x, value: x, desc: ROLE_D[x] || '' }))); if (!role) throw new Error('cancelled'); }
-  else if (roles.length === 1) { role = roles[0]; console.log('  ' + dim('role ') + bold(role)); }
-  if (!role) role = await ask(cyan('  role') + dim(' › '));
-  const pin = await ask(cyan('  PIN') + dim(' › '), true);
-  const r = await api('login', { code, role, pin, via: 'pin' });
-  writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
-  console.log(green('  ✔ signed in as ') + bold((r.user && (r.user.name || r.user.code)) || code));
-  if (r.sec && r.sec.lock) await unlockFlow(r.sec.lock);
-  welcome();
-  console.log(dim('  session valid ~30 days · sensitive actions (money, PIN) stay blocked on a newly approved device for the cooling period'));
-};
-C.logout = async () => { try { if (sess()) await api('logout', {}); } catch (e) {} fs.rmSync(F.session, { force: true }); console.log('signed out'); };
-C.whoami = async () => { const s = sess(); console.log(s ? bold((s.user && (s.user.name || s.user.code)) || 'signed in') + dim('  ' + JSON.stringify(s.user || {})) : dim('not signed in')); };
-C.journal = async a => {
-  needLogin(); const r = await api('tradeList', {}); const t = r.trades || [];
-  const sub = (a[0] || '').toLowerCase();
-  if (sub === 'stats') {
-    const cl = t.filter(x => x.Status === 'closed'), w = cl.filter(x => +x.PnL > 0), tot = cl.reduce((s, x) => s + (+x.PnL || 0), 0);
-    console.log(`closed ${bold(cl.length)}   open ${bold(t.length - cl.length)}   wins ${green(w.length)}   win-rate ${bold(cl.length ? (w.length / cl.length * 100).toFixed(1) + '%' : '-')}   net P/L ${(tot >= 0 ? green : red)(num(tot))}`); return;
-  }
-  if (sub === 'long' || sub === 'short') {                       // journal long BTC 0.1 83000 [sl] [tp] [lev]
-    const [, sym, qty, entry, sl, tp, lev] = a; if (!sym || !+qty || !+entry) throw new Error('usage: journal long|short <SYM> <qty> <entry> [sl] [tp] [lev]');
-    const id = 'T' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-    await api('tradeSave', { trade: { id, sym: sym.toUpperCase(), side: sub, qty: +qty, lev: +lev || 1, entry: +entry, sl: sl && +sl || '', tp: tp && +tp || '', status: 'open', t: Date.now() } });
-    console.log(green('opened ') + id); return;
-  }
-  if (sub === 'close') {                                          // journal close <id> <exit>
-    if (!a[1] && process.stdin.isTTY) { const op = t.filter(z => z.Status !== 'closed'); if (!op.length) throw new Error('No open trades'); const id = await choose('Close which trade?', op.map(z => ({ label: z.Id, value: z.Id, desc: z.Symbol + ' ' + z.Side + ' ' + z.Qty + ' @ ' + z.Entry }))); if (!id) throw new Error('cancelled'); a[1] = id; }
-    if (a[1] && !a[2] && process.stdin.isTTY) a[2] = await ask(cyan('exit price') + dim(' › '));
-    const x = t.find(z => z.Id === a[1]); if (!x || !+a[2]) throw new Error('usage: journal close <id> <exit>  (ids are shown by: journal)');
-    const px = +a[2], pnl = (x.Side === 'long' ? px - +x.Entry : +x.Entry - px) * +x.Qty;
-    await api('tradeSave', { trade: { id: x.Id, sym: x.Symbol, side: x.Side, qty: +x.Qty, lev: x.Lev, entry: +x.Entry, exit: px, sl: x.SL, tp: x.TP, status: 'closed', pnl, t: +x.OpenedAt, ct: Date.now() } });
-    console.log('closed ' + x.Id + '  P/L ' + (pnl >= 0 ? green : red)(num(pnl))); return;
-  }
-  table(['ID', 'OPENED', 'SYMBOL', 'SIDE', 'QTY', 'ENTRY', 'EXIT', 'P/L', 'STATUS'], t.slice(-30).map(x => [
-    dim(x.Id), dim(x.OpenedAt ? new Date(+x.OpenedAt).toISOString().slice(0, 16).replace('T', ' ') : '-'), bold(x.Symbol), x.Side, rpad(num(x.Qty, 4), 10), rpad(num(x.Entry), 10), rpad(num(x.Exit), 10), (+x.PnL >= 0 ? green : red)(num(x.PnL)), x.Status]));
-};
-const show = (o, ind = '') => {
-  Object.keys(o).filter(k => k !== 'ok').forEach(k => {
-    const v = o[k];
-    if (v && typeof v === 'object') { console.log(ind + bold(k)); if (Array.isArray(v) && v.length && typeof v[0] === 'object') v.slice(0, 15).forEach(x => console.log(ind + '  ' + dim('· ') + Object.keys(x).map(y => y + '=' + (typeof x[y] === 'object' ? JSON.stringify(x[y]) : x[y])).join('  '))); else if (Array.isArray(v)) console.log(ind + '  ' + v.join(', ')); else show(v, ind + '  '); }
-    else console.log(ind + pad(dim(k), 18) + (typeof v === 'number' ? num(v) : v));
-  });
-};
-C.wallet = C.finance = async () => { needLogin(); show(await api('finOverview')); };
-C.payslips = async () => {
-  needLogin(); const r = await api('payMine');
-  if (!(r.slips || []).length) return console.log(dim('No approved payslips yet'));
-  table(['PERIOD', 'STATUS', 'BASIC', 'GROSS', 'PAYE', 'NSSF', 'SHIF', 'NET'], r.slips.map(s => { const l = s.line; return [bold(s.period), s.status, rpad(num(l.b), 10), rpad(num(l.g), 10), rpad(num(l.paye), 9), rpad(num(l.nssf), 8), rpad(num(l.shif), 8), green(rpad(num(l.net), 10))]; }));
-};
-C.kian = async () => {
-  needLogin(); const r = await api('econMine');
-  console.log(bold('KIAN BALANCE ') + green('KES ' + num(r.bal)) + dim('   check-in streak ' + (r.streak ? r.streak.n : 0) + (r.streak && r.streak.done ? ' (done today)' : ' (not yet today)')));
-  if (r.last) console.log(dim('last day ') + r.last.day + '  return ' + pct(+r.last.ret));
-  if (r.hist && r.hist.length) table(['DAY', 'YIELD'], r.hist.slice(-7).map(h => [h.d, (h.amt >= 0 ? green : red)(rpad(num(h.amt), 10))]));
-  if (r.stakes && r.stakes.length) { console.log(); table(['STAKE', 'AMOUNT', 'DAYS', 'ACCRUED', 'STATUS'], r.stakes.map(x => [dim(x.id), rpad(num(x.amt), 10), x.days, rpad(num(x.acc), 8), x.status])); }
-};
-C.checkin = async () => { needLogin(); const r = await api('econCheckin'); delete r.ok; console.log(green('checked in ') + JSON.stringify(r)); };
-C.company = async () => { needLogin(); show(await api('econCompany')); };
-C.cnews = async a => {
-  needLogin(); const r = await api('news', {}), n = +a[0] || 15;
-  (r.items || []).slice(0, n).forEach(x => console.log(`${dim(new Date(+x.p).toISOString().slice(5, 16).replace('T', ' '))}  ${bold(x.t)} ${dim('· ' + x.s)}`));
-  if (!(r.items || []).length) console.log(dim('News is still loading on the server — try again in a minute'));
-};
-C.unlock = async () => { needLogin(); await unlockFlow({ ask: true }); };
-C.api = async a => {
-  needLogin(); let picked = false;
-  if (!a[0]) { if (!TTY) throw new Error('usage: api <action> [\'{json}\']'); const v = await choose('Run which backend action?', ACT.map(x => ({ label: x.n, value: x.n, desc: '[' + x.m + '] ' + x.d }))); if (!v) throw new Error('cancelled'); a = [v]; picked = true; }
-  if (picked) { const j = await ask(cyan('params JSON') + dim(' (blank for none) › ')); if (j) a.push(j); }
-  let p = {}; if (a[1]) { try { p = JSON.parse(a.slice(1).join(' ')); } catch (e) { throw new Error('params must be JSON'); } }
-  const r = await api(a[0], p); console.log(JSON.stringify(r, null, 2));
-};
-C.actions = async a => helpActions((a || []).join(' '));
-/* ---------- ASAX PAY & money terminal (v2.2): everything the web app does with money, from the shell ---------- */
-const kes = n => 'KES ' + num(n);
-const flags = a => { const f = { y: false }; const r = []; (a || []).forEach(x => { if (x === '-y' || x === '--yes') f.y = true; else r.push(x); }); return { f, r }; };
-const amt = (v, nm) => { const n = +String(v || '').replace(/,/g, ''); if (!(n > 0)) throw new Error('need a valid ' + (nm || 'amount') + ' (a number above 0)'); return n; };
-const rid = p => p + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase();
-async function sure(f, msg) {                                     // every money move shows what it will do and asks first (skip with -y)
-  console.log('\n' + box([msg], { title: 'CONFIRM', color: amber }));
-  if (f.y) return;
-  const a = (await ask(amber('  proceed? ') + dim('[y/N] › '))).toLowerCase();
-  if (a !== 'y' && a !== 'yes') throw new Error('cancelled — nothing was sent');
+    if (!bars) {
+      const j = await jget('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ysym(D.sym)) + '?interval=' + T.y[0] + '&range=' + T.y[1]);
+      const r = j.chart.result[0], qd = r.indicators.quote[0], ts = r.timestamp || [];
+      bars = ts.map((t, i) => ({ t: t * 1000, o: qd.open[i], h: qd.high[i], l: qd.low[i], c: qd.close[i], v: qd.volume[i] || 0 })).filter(b => b.c != null && b.o != null && b.h != null && b.l != null);
+      D.kind = 'yahoo';
+    }
+    if (my !== D.req) return;
+    if (bars.length < 2) throw new Error('no chart data for ' + D.sym);
+    D.bars = bars;
+  } catch (e) { if (my === D.req) { D.err = /HTTP 4|HTTP 5/.test(e.message) || /Cannot read|undefined/.test(e.message) ? 'no data for "' + D.sym + '" — check the symbol' : e.message; D.bars = null; } }
 }
-const askPin = () => ask(cyan('  PIN') + dim(' › '), true);
-const ok = m => console.log('  ' + green('✔ ') + m);
-const kianBal = async () => { const r = await api('econMine'); return +r.bal || 0; };
+async function loadBook() {
+  const D = TS.det; if (!D || D.kind !== 'crypto') return;
+  try { const j = await jget('https://data-api.binance.vision/api/v3/depth?symbol=' + D.sym + 'USDT&limit=12', 5000); if (TS.det === D) D.book = { b: j.bids.map(x => [+x[0], +x[1]]), a: j.asks.map(x => [+x[0], +x[1]]) }; } catch (e) {}
+}
+function detTick(first) {
+  const D = TS.det; if (!D) return; const n = Date.now();
+  if (n - D.pxT > 7000) { D.pxT = n; priceOne(D.sym).then(q => { if (q && q.price != null) tset(D.sym, D.kind || 'x', q); }).catch(() => {}); }
+  if (D.kind === 'crypto' && n - D.bkT > 3000) { D.bkT = n; loadBook(); }
+  if (!first && D.bars && n - (D.barT || 0) > 30000) { D.barT = n; loadBars(); }
+}
 
-C.pay = async a => {
-  needLogin(); const sub = (a[0] || '').toLowerCase(), rest = a.slice(1);
-  if (!sub || sub === 'balance' || sub === 'bal') {
-    const [e, p] = await Promise.all([api('econMine'), api('poolState').catch(() => null)]);
-    const L = ['Kian balance   ' + bold(green(kes(e.bal)))];
-    if (p) { const s = p.pool || p; L.push('Trading pool   ' + bold(kes(s.cap || s.capital || 0)) + dim('   auto-trade ' + (s.autoOn ? 'ON ' + (s.autoPct || '') + '%' : 'off'))); L.push('Loan owed      ' + bold((+s.loan > 0 ? red : dim)(kes(s.loan || 0)))); }
-    L.push(dim('streak ' + (e.streak ? e.streak.n : 0) + (e.streak && e.streak.done ? ' (checked in today)' : ' (check in: checkin)')));
-    console.log(box(L, { title: 'ASAX PAY' })); return;
+/* ---------- drawing primitives ---------- */
+const fp = p => p == null || isNaN(p) ? '-' : p >= 10 ? num(p, 2) : p >= 1 ? num(p, 4) : num(p, 6);
+const fchg = c => c == null || isNaN(c) ? tc('mute', '   —   ') : tc(c >= 0 ? 'ok' : 'bad', (c >= 0 ? '▲ +' : '▼ ') + c.toFixed(2) + '%');
+const fv = v => v == null || isNaN(v) ? '-' : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : Number(v).toFixed(0);
+const dur = m => m >= 1440 ? Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h' : m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm';
+const ageStr = ts => { const m = Math.max(0, (Date.now() - ts) / 60000); return m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd'; };
+const ctr = (s, w) => { const v = vlen(s), l = Math.max(0, Math.floor((w - v) / 2)); return ' '.repeat(l) + s + ' '.repeat(Math.max(0, w - v - l)); };
+const SPK = '▁▂▃▄▅▆▇█';
+function spark(a, n) {
+  if (!a || a.length < 2 || n < 2) return tc('mute', '·'.repeat(Math.max(0, n)));
+  const out = []; for (let i = 0; i < n; i++) { const s = Math.floor(i * a.length / n), e = Math.min(a.length, Math.max(s + 1, Math.floor((i + 1) * a.length / n))); let t = 0; for (let k = s; k < e; k++) t += a[k]; out.push(t / (e - s)); }
+  const mn = Math.min.apply(null, out), mx = Math.max.apply(null, out), r = mx - mn || 1;
+  return tc(a[a.length - 1] >= a[0] ? 'ok' : 'bad', out.map(v => SPK[Math.min(7, Math.floor((v - mn) / r * 7.999))]).join(''));
+}
+const sma = (a, n) => a.length < n ? null : a.slice(-n).reduce((s, x) => s + x, 0) / n;
+function rsi(c, n) {
+  n = n || 14; if (c.length <= n) return null; let g = 0, l = 0;
+  for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; d >= 0 ? g += d : l -= d; } g /= n; l /= n;
+  for (let i = n + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; g = (g * (n - 1) + (d > 0 ? d : 0)) / n; l = (l * (n - 1) + (d < 0 ? -d : 0)) / n; }
+  return l === 0 ? 100 : 100 - 100 / (1 + g / l);
+}
+const srcTag = n => {
+  const s = S[n]; if (!s || s.ok == null) return tc('mute', sp() + ' connecting');
+  const age = Math.round((Date.now() - s.t) / 1000);
+  return s.ok ? tc('ok', '●') + tc('mute', ' ' + s.ms + 'ms · ' + age + 's') : tc('bad', '○ ') + tc('mute', 'stale ' + age + 's');
+};
+const rimAt = (i, w) => { const p = (TS.tick * 0.9) % (w + 20) - 10, d = Math.abs(i - p); return d < 9 ? Math.pow(1 - d / 9, 1.4) : 0; };
+function panelRaw(title, right, body, w, h, foc) {
+  if (w < 6 || h < 1) return Array.from({ length: Math.max(0, h) }, () => ' '.repeat(Math.max(0, w)));
+  const iw = w - 4, ih = Math.max(0, h - 2), out = [];
+  const bd = (ch, i) => foc ? (TC24 ? rgbf(mixc(TH.rim, TH.lumen, rimAt(i, w) * .95), ch) : tc(rimAt(i, w) > .3 ? 'lumen' : 'silver', ch)) : tc('rim', ch);
+  let T = ' ' + title + ' ', R = right ? ' ' + right + ' ' : '';
+  if (vlen(T) + vlen(R) > iw) { R = ''; if (vlen(T) > iw) T = clip(T, iw); }
+  const fill = Math.max(0, iw - vlen(T) - vlen(R));
+  let top = bd('╭', 0) + bd('─', 1) + (foc ? BD(tc('lumen', T)) : tc('silver', T));
+  for (let i = 0; i < fill; i++) top += bd('─', 2 + vlen(T) + i);
+  top += R + bd('─', w - 2) + bd('╮', w - 1);
+  out.push(h === 1 ? pad(clip(top, w), w) : top);
+  if (h === 1) return out;
+  const sd = foc ? tc('silver', '│') : tc('rim', '│');
+  for (let r = 0; r < ih; r++) out.push(sd + ' ' + pad(clip(body[r] == null ? '' : body[r], iw), iw) + ' ' + sd);
+  out.push((foc ? tc('silver', '╰' + '─'.repeat(w - 2) + '╯') : tc('rim', '╰' + '─'.repeat(w - 2) + '╯')));
+  return out;
+}
+
+/* ---------- quote lists ---------- */
+function qcols(iw) { const sw = 9, pw = 11, cw = 9, nw = iw >= 60 ? 14 : 0; return { sw, pw, cw, nw, sp: Math.max(0, Math.min(30, iw - (2 + sw + (nw ? nw + 1 : 0) + pw + 1 + cw + 1))) }; }
+function qhead(iw) { const k = qcols(iw); return tc('mute', '  ' + pad('SYMBOL', k.sw) + (k.nw ? pad('NAME', k.nw + 1) : '') + rpad('LAST', k.pw) + ' ' + rpad('CHG', k.cw) + ' ' + (k.sp > 3 ? 'TREND' : '')); }
+function qrow(sym, iw, sel) {
+  const q = TQ[sym], k = qcols(iw), selw = s => sel ? bgf(SELBG, pad(clip(s, iw), iw), 100) : s;
+  if (!q || q.price == null) return selw('  ' + BD(tc('ink', pad(sym, k.sw))) + (k.nw ? pad(tc('mute', NAMES[sym] || ''), k.nw + 1) : '') + tc('mute', sp() + ' loading'));
+  const age = Date.now() - q.fl; let ps = rpad(fp(q.price), k.pw);
+  ps = age < 800 && q.fd ? bgf(q.fd > 0 ? [24, 66, 46] : [84, 34, 38], BD(tc(q.fd > 0 ? 'ok' : 'bad', ps)), q.fd > 0 ? 42 : 41) : tc('ink', ps);
+  return selw((sel ? tc('lumen', '▸ ') : '  ') + BD(tc(sel ? 'lumen' : 'ink', pad(sym, k.sw))) + (k.nw ? pad(tc('mute', clip(NAMES[sym] || '', k.nw)), k.nw + 1) : '') + ps + ' ' + rpad(fchg(q.chg), k.cw) + ' ' + (k.sp > 3 ? spark(q.spark, k.sp) : ''));
+}
+function listWin(id, n, rows) {
+  let sel = Math.max(0, Math.min(TS.sel[id] || 0, n - 1)); TS.sel[id] = sel;
+  let top = TS.top[id] || 0; if (sel < top) top = sel; if (sel >= top + rows) top = sel - rows + 1; top = Math.max(0, Math.min(top, Math.max(0, n - rows))); TS.top[id] = top;
+  return { sel, top };
+}
+function qlist(id, syms, iw, ih, foc) {
+  const L = [qhead(iw)], rows = Math.max(0, ih - 1), w = listWin(id, syms.length, rows);
+  syms.slice(w.top, w.top + rows).forEach((s, i) => L.push(qrow(s, iw, foc && w.top + i === w.sel)));
+  return L;
+}
+const mkQ = (t, grp) => ({ t, items: () => TG[grp], right: () => srcTag(grp), draw: (iw, ih, foc, id) => qlist(id, TG[grp], iw, ih, foc) });
+const moversList = () => Object.keys(TQ).map(k => TQ[k]).filter(q => q.chg != null && q.price != null).sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg)).slice(0, 14).map(q => q.sym);
+
+/* ---------- heatmap ---------- */
+function heatItems(scope) {
+  const g = scope === 'c' ? ['crypto'] : scope === 'e' ? ['indices', 'stocks', 'nse'] : ['crypto', 'indices', 'stocks', 'nse', 'forex'];
+  return [].concat.apply([], g.map(k => TG[k])).filter(s => TQ[s] && TQ[s].price != null);
+}
+const heatColor = c => { const t = Math.min(1, Math.abs(c || 0) / 4); return (c || 0) >= 0 ? mixc([24, 36, 33], [36, 140, 88], t) : mixc([40, 29, 31], [176, 62, 66], t); };
+function heat(scope, iw, ih) {
+  const items = heatItems(scope); if (!items.length) return [tc('mute', sp() + ' waiting for quotes…')];
+  const th = ih >= 7 ? 3 : 1, cols = Math.max(1, Math.floor((iw + 1) / 14)), tw = Math.max(6, Math.floor((iw - (cols - 1)) / cols)), rowsN = Math.max(1, Math.floor((ih + 1) / (th + 1)));
+  const sel = items.slice(0, cols * rowsN), L = [];
+  for (let r = 0; r < Math.ceil(sel.length / cols); r++) {
+    const rowT = sel.slice(r * cols, r * cols + cols);
+    for (let k = 0; k < th; k++) {
+      L.push(rowT.map(s => {
+        const q = TQ[s], al = (q.chg || 0) >= 0 ? 42 : 41, txt = th === 1 ? BD(tc('lumen', clip(s, tw - 9))) + ' ' + tc('lumen', (q.chg >= 0 ? '+' : '') + (q.chg == null ? '—' : q.chg.toFixed(2) + '%'))
+          : k === 0 ? BD(tc('lumen', clip(s, tw - 1))) : k === 1 ? tc('ink', clip(fp(q.price), tw - 1)) : BD(tc('lumen', q.chg == null ? '—' : (q.chg >= 0 ? '▲ +' : '▼ ') + q.chg.toFixed(2) + '%'));
+        return bgf(heatColor(q.chg), ctr(txt, tw), al);
+      }).join(' '));
+    }
+    if (r < Math.ceil(sel.length / cols) - 1) L.push('');
   }
-  if (sub === 'topup' || sub === 'deposit') {                     // pay topup <amount> <phone>
-    const { f, r } = flags(rest); const m = amt(r[0]); const phone = r[1] || await ask(cyan('  M-Pesa phone') + dim(' › '));
-    if (!phone) throw new Error('usage: pay topup <amount> <phone>');
-    await sure(f, 'M-Pesa STK push of ' + bold(kes(m)) + ' to ' + bold(phone) + '\nA prompt will appear on that phone — enter the M-Pesa PIN there.');
-    const s = await api('stkPush', { phone, amount: m }); ok(s.message || 'STK push sent — check the phone');
-    const t0 = Date.now(); let st = { status: 'PENDING' };
-    while (st.status === 'PENDING' && Date.now() - t0 < 90000) { await sleep(3000); try { st = await post('stkStatus', { checkoutId: s.checkoutId }); } catch (e) { console.log(red('  ' + e.message)); break; } process.stdout.write(dim('  waiting for payment… ' + Math.round((Date.now() - t0) / 1000) + 's\r')); }
-    console.log();
-    if (st.status === 'SUCCESS') { ok(green('PAID') + (st.receipt ? '  receipt ' + bold(st.receipt) : '')); if (st.kian) console.log(dim('  balance now ' + kes(st.kian.bal != null ? st.kian.bal : (st.kian.balance)))); }
-    else console.log(amber('  ' + st.status + ' ') + (st.desc || '') + dim('   re-check later: pay status ' + s.checkoutId));
+  return L;
+}
+
+/* ---------- sessions ---------- */
+const tzf = {};
+function exchNow(tz) {
+  const f = tzf[tz] || (tzf[tz] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })), p = {};
+  f.formatToParts(new Date()).forEach(x => p[x.type] = x.value); return { wd: p.weekday, h: (+p.hour) % 24, m: +p.minute };
+}
+function mstate(e) {
+  const t = exchNow(e[1]), m = t.h * 60 + t.m, WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], di = Math.max(0, WD.indexOf(t.wd)), wk = di < 5, open = wk && m >= e[2] && m < e[3];
+  let mins; if (open) mins = e[3] - m; else { let d = 0; if (!(wk && m < e[2])) { d = 1; let nd = (di + 1) % 7; while (nd >= 5) { d++; nd = (nd + 1) % 7; } } mins = d * 1440 + e[2] - m; }
+  return { open, mins, clock: String(t.h).padStart(2, '0') + ':' + String(t.m).padStart(2, '0'), prog: open ? (m - e[2]) / (e[3] - e[2]) : 0 };
+}
+
+/* ---------- portfolio ---------- */
+function pfRows() {
+  if (Date.now() - TS.pfC.t < 2000) return TS.pfC.rows;
+  const pf = readJSON(F.pf, {});
+  TS.pfC = { t: Date.now(), rows: Object.keys(pf).map(s => { const p = pf[s], q = TQ[s], px = q && q.price, v = px != null ? px * p.qty : null, c = p.cost * p.qty; return { sym: s, qty: p.qty, cost: p.cost, px, v, c, pl: v != null && c ? (v - c) / c * 100 : null }; }) };
+  return TS.pfC.rows;
+}
+
+/* ---------- panels ---------- */
+const PN = {};
+PN.crypto = mkQ('CRYPTO', 'crypto'); PN.forex = mkQ('FOREX', 'forex'); PN.stocks = mkQ('US EQUITIES', 'stocks'); PN.indices = mkQ('INDICES', 'indices'); PN.nse = mkQ('NAIROBI · NSE', 'nse');
+PN.movers = { t: 'TOP MOVERS', items: moversList, right: () => tc('mute', 'by |change|'), draw: (iw, ih, foc, id) => { const l = moversList(); return l.length ? qlist(id, l, iw, ih, foc) : [tc('mute', sp() + ' waiting for quotes…')]; } };
+PN.news = {
+  t: 'HEADLINES', news: true, items: () => TD.news, right: () => srcTag('news'),
+  draw(iw, ih, foc, id) {
+    const N = TD.news; if (!N.length) return [tc('mute', sp() + ' gathering headlines…')].concat([0, 1, 2, 3].map(k => skel(TS.tick, k)));
+    const det = ih >= 8 ? 3 : 0, rows = ih - det, w = listWin(id, N.length, rows), L = [];
+    N.slice(w.top, w.top + rows).forEach((n, i) => {
+      const on = foc && w.top + i === w.sel, t = '  ' + tc('mute', rpad(ageStr(n.ts), 4)) + ' ' + tc('acc', '◆') + ' ' + (on ? BD(tc('lumen', n.t)) : tc('ink', n.t));
+      L.push(on ? bgf(SELBG, pad(clip(t, iw), iw), 100) : t);
+    });
+    if (det) { while (L.length < rows) L.push(''); const n = N[w.sel]; L.push(tc('rim', '─'.repeat(iw)), BD(tc('lumen', clip(n.t, iw))), tc('mute', clip(n.s + ' · ' + new Date(n.ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + (n.u ? '   ·   o = open in browser' : ''), iw))); }
+    return L;
+  }
+};
+PN.fng = {
+  t: 'MARKET MOOD', right: () => srcTag('fng'),
+  draw(iw) {
+    const L = [tc('mute', 'CRYPTO FEAR & GREED')], f = TD.fng, n = Math.max(10, iw - 1);
+    if (!f) L.push(tc('mute', sp() + ' loading'));
+    else {
+      const pos = Math.round(f.v / 100 * (n - 1)); let g = '';
+      for (let i = 0; i < n; i++) { const t = i / (n - 1); g += i === pos ? BD(tc('lumen', '◆')) : rgbf(t < .5 ? mixc(TH.bad, TH.warn, t * 2) : mixc(TH.warn, TH.ok, (t - .5) * 2), '━', t < .5 ? 'bad' : 'ok'); }
+      const col = f.v < 40 ? 'bad' : f.v > 60 ? 'ok' : 'warn'; L.push(g, BD(tc(col, String(f.v))) + '  ' + tc(col, f.c) + tc('mute', '    0 fear · 100 greed'));
+    }
+    const qs = Object.keys(TQ).map(k => TQ[k]).filter(q => q.chg != null), up = qs.filter(q => q.chg >= 0).length, dn = qs.length - up;
+    L.push('', tc('mute', 'BREADTH · ' + qs.length + ' symbols'));
+    if (qs.length) { const uw = Math.round(up / qs.length * n); L.push(tc('ok', '█'.repeat(uw)) + tc('bad', '█'.repeat(n - uw))); } else L.push(tc('mute', '·'.repeat(n)));
+    L.push(tc('ok', '▲ ' + up + ' up') + '    ' + tc('bad', '▼ ' + dn + ' down')); return L;
+  }
+};
+PN.sess = {
+  t: 'MARKET SESSIONS', right: () => tc('mute', 'exchange local time'),
+  draw(iw) {
+    const L = [];
+    EXCH.forEach(e => {
+      const s = mstate(e), n = 8, k = Math.round(s.prog * n), bar = iw >= 56 ? (s.open ? tc('ok', '▰'.repeat(k)) + tc('rim', '▱'.repeat(n - k)) : tc('rim', '▱'.repeat(n))) + ' ' : '';
+      L.push((s.open ? tc('ok', '●') : tc('mute', '○')) + ' ' + BD(tc(s.open ? 'ink' : 'silver', pad(e[0], 16))) + tc('mute', s.clock) + '  ' + (s.open ? tc('ok', 'OPEN  ') : tc('mute', 'CLOSED')) + ' ' + bar + tc('mute', (s.open ? 'closes ' : 'opens ') + dur(s.mins)));
+    });
+    L.push(tc('ok', '●') + ' ' + BD(tc('ink', pad('Crypto 24/7', 16))) + tc('mute', new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '  ' + tc('ok', 'OPEN')); return L;
+  }
+};
+PN.heat = { t: 'MARKET HEATMAP', right: () => tc('mute', 'colour = 24h change'), draw: (iw, ih) => heat('a', iw, ih) };
+PN.heatc = { t: 'CRYPTO HEATMAP', draw: (iw, ih) => heat('c', iw, ih) };
+PN.heate = { t: 'EQUITY HEATMAP', draw: (iw, ih) => heat('e', iw, ih) };
+PN.fxm = {
+  t: 'CROSS RATES', right: () => tc('mute', '1 row = x column'),
+  draw(iw) {
+    const g = s => TQ[s] && TQ[s].price, u = { USD: 1, EUR: g('EUR/USD'), GBP: g('GBP/USD'), JPY: g('USD/JPY') ? 1 / g('USD/JPY') : null, KES: g('USD/KES') ? 1 / g('USD/KES') : null }, cs = Object.keys(u);
+    if (cs.some(k => !u[k])) return [tc('mute', sp() + ' waiting for forex quotes…')];
+    const cw = Math.max(9, Math.min(12, Math.floor((iw - 5) / cs.length))), L = [tc('mute', pad('', 5) + cs.map(c => rpad(c, cw)).join(''))];
+    cs.forEach(r => L.push(BD(tc('silver', pad(r, 5))) + cs.map(c => r === c ? tc('rim', rpad('—', cw)) : tc('ink', rpad(fp(u[r] / u[c]), cw))).join(''))); return L;
+  }
+};
+PN.pf = {
+  t: 'PORTFOLIO', items: () => pfRows().map(r => r.sym), right: () => tc('mute', 'local · ~/.asax'),
+  draw(iw, ih, foc, id) {
+    const R = pfRows(); if (!R.length) return [tc('mute', 'No positions yet.'), '', tc('ink', 'Add one from the command bar:'), '  ' + tc('lumen', ': pf add BTC 0.5 60000'), tc('mute', '  symbol · quantity · cost per unit')];
+    const tv = R.reduce((s, r) => s + (r.v || 0), 0), tcst = R.reduce((s, r) => s + r.c, 0), d = tv - tcst, PAL = ['acc', 'ok', 'warn', 'lumen', 'silver', 'bad'];
+    const L = [BD(tc('lumen', 'VALUE ' + num(tv))) + '   ' + fchg(tcst ? d / tcst * 100 : null) + tc('mute', '   P/L ') + tc(d >= 0 ? 'ok' : 'bad', (d >= 0 ? '+' : '') + num(d))];
+    let bar = '', used = 0; const bw = iw - 1; R.forEach((r, i) => { const w = i === R.length - 1 ? bw - used : Math.round((tv ? (r.v || 0) / tv : 0) * bw); used += Math.max(0, w); bar += cf(PAL[i % 6], '█'.repeat(Math.max(0, w)), .1); });
+    L.push(bar, tc('mute', R.map((r, i) => '').join('')) + R.slice(0, 6).map((r, i) => tc(PAL[i % 6], '■') + ' ' + tc('ink', r.sym) + tc('mute', ' ' + (tv ? Math.round((r.v || 0) / tv * 100) : 0) + '%')).join('   '), '');
+    const full = iw >= 68;
+    L.push(tc('mute', '  ' + pad('SYMBOL', 8) + (full ? rpad('QTY', 10) + rpad('COST', 11) : '') + rpad('LAST', 11) + rpad('VALUE', 13) + rpad('P/L', 10)));
+    const rows = Math.max(0, ih - L.length), w = listWin(id, R.length, rows);
+    R.slice(w.top, w.top + rows).forEach((r, i) => {
+      const on = foc && w.top + i === w.sel, l = (on ? tc('lumen', '▸ ') : '  ') + BD(tc(on ? 'lumen' : 'ink', pad(r.sym, 8))) + (full ? tc('ink', rpad(num(r.qty, 4), 10)) + tc('mute', rpad(num(r.cost), 11)) : '') + tc('ink', rpad(fp(r.px), 11)) + tc('ink', rpad(r.v == null ? '-' : num(r.v), 13)) + rpad(fchg(r.pl), 10);
+      L.push(on ? bgf(SELBG, pad(clip(l, iw), iw), 100) : l);
+    });
+    return L;
+  }
+};
+PN.jr = {
+  t: 'OMNI JOURNAL', right: () => srcTag('jr'),
+  draw(iw, ih) {
+    if (!ses()) return [tc('mute', 'Guest mode'), tc('ink', 'Sign in to see your trade journal,'), tc('ink', 'Kian balance and ASAX PAY.'), '', '  ' + tc('lumen', 'asax login')];
+    const T = TD.jr; if (!T) return [tc('mute', sp() + ' loading journal…')];
+    const cl = T.filter(x => x.Status === 'closed'), w = cl.filter(x => +x.PnL > 0), tot = cl.reduce((s, x) => s + (+x.PnL || 0), 0);
+    const L = [tc('mute', 'closed ') + BD(String(cl.length)) + tc('mute', '  open ') + BD(String(T.length - cl.length)) + tc('mute', '  win ') + BD(cl.length ? Math.round(w.length / cl.length * 100) + '%' : '-') + tc('mute', '  net ') + BD(tc(tot >= 0 ? 'ok' : 'bad', (tot >= 0 ? '+' : '') + num(tot))), tc('mute', pad('SYMBOL', 10) + pad('SIDE', 7) + rpad('ENTRY', 12) + rpad('P/L', 12) + '  STATUS')];
+    T.slice(-Math.max(1, ih - 2)).reverse().forEach(x => L.push(BD(pad(x.Symbol || '-', 10)) + tc(x.Side === 'long' ? 'ok' : 'bad', pad(x.Side || '', 7)) + rpad(num(x.Entry), 12) + tc(+x.PnL >= 0 ? 'ok' : 'bad', rpad(x.Status === 'closed' ? num(x.PnL) : '—', 12)) + '  ' + tc(x.Status === 'closed' ? 'mute' : 'warn', x.Status || '')));
+    if (!T.length) L.push(tc('mute', 'No trades yet — journal long BTC 0.1 83000'));
+    return L;
+  }
+};
+PN.sys = {
+  t: 'ASAX CLOUD', right: () => tc('mute', 'status'),
+  draw() {
+    const s = ses(), u = (s && s.user) || {}, L = [];
+    if (!TS.dev) TS.dev = deviceId();
+    L.push(tc('mute', pad('USER', 8)) + (s ? tc('ok', '● ') + BD(tc('ink', u.name || u.code || 'signed in')) + tc('mute', u.role ? ' · ' + u.role : '') : tc('warn', '○ guest') + tc('mute', '  run: login')));
+    if (s) L.push(tc('mute', pad('KIAN', 8)) + (TD.kian ? BD(tc('ok', 'KES ' + num(TD.kian.bal))) + tc('mute', '  streak ' + TD.kian.n + (TD.kian.done ? ' ✔' : '')) : tc('mute', sp() + ' loading')));
+    L.push(tc('mute', pad('DEVICE', 8)) + tc('ink', TS.dev.slice(0, 18)) + tc('mute', '  Sentinel'), tc('mute', pad('RUNTIME', 8)) + tc('ink', 'node ' + process.version + ' · CLI v' + VERSION), '', tc('mute', 'FEEDS'));
+    Object.keys(S).forEach(k => { const x = S[k]; L.push(' ' + (x.ok == null ? tc('mute', sp()) : x.ok ? tc('ok', '●') : tc('bad', '○')) + ' ' + pad(tc('ink', k), 9) + tc('mute', x.ok == null ? 'connecting' : rpad(x.ms + 'ms', 7) + '   ' + Math.round((Date.now() - x.t) / 1000) + 's ago')); });
+    return L;
+  }
+};
+
+/* ---------- detail view panels ---------- */
+const paintCell = (k, text) => { if (k === ' ') return text; const p = k.split('|'); return cf(p[0], text, +p[1]); };
+function rowStr(cells, pw, fallback) {
+  let out = '', prev = null, buf = '';
+  for (let x = 0; x < pw; x++) {
+    let c = cells[x]; if (!c && fallback) c = fallback; const k = c ? c[1] + '|' + (c[2] || 0) : ' ';
+    if (k !== prev) { if (buf) out += paintCell(prev, buf); buf = ''; prev = k; } buf += c ? c[0] : ' ';
+  }
+  return out + (buf ? paintCell(prev, buf) : '');
+}
+const tlab = (t, k) => { const d = new Date(t); return /m|H/.test(k) ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }); };
+function chartLines(D, iw, ih) {
+  const B = D.bars, T = TFS[D.tf], q = TQ[D.sym], lb = B[B.length - 1];
+  const px = q && q.price != null ? q.price : lb.c, chg = q && q.chg != null ? q.chg : (B[0].o ? (lb.c - B[0].o) / B[0].o * 100 : null);
+  const yw = 11, ph = Math.max(4, ih - 5), pw = Math.max(10, iw - yw - 1), vis = B.slice(-pw), off = pw - vis.length;
+  let mn = Math.min.apply(null, vis.map(b => b.l)), mx = Math.max.apply(null, vis.map(b => b.h)); mn = Math.min(mn, px); mx = Math.max(mx, px);
+  const rg = (mx - mn) || Math.abs(mx) * .01 || 1; mn -= rg * .04; mx += rg * .04;
+  const N = ph * 2, hy = p => Math.max(0, Math.min(N - 1, Math.round((mx - p) / (mx - mn) * (N - 1)))), upAll = lb.c >= vis[0].o;
+  const G = Array.from({ length: ph }, () => []);
+  if (D.mode === 'c') vis.forEach((b, i) => {
+    const x = off + i, key = b.c >= b.o ? 'ok' : 'bad', hh = hy(b.h), ll = hy(b.l), bt = hy(Math.max(b.o, b.c)), bb = hy(Math.min(b.o, b.c));
+    for (let r = 0; r < ph; r++) { const a = 2 * r, c2 = a + 1, bA = a >= bt && a <= bb, bB = c2 >= bt && c2 <= bb, wk = (a >= hh && a <= ll) || (c2 >= hh && c2 <= ll), ch = bA && bB ? '█' : bA ? '▀' : bB ? '▄' : wk ? '│' : null; if (ch) G[r][x] = [ch, key, ch === '│' ? .2 : 0]; }
+  });
+  else vis.forEach((b, i) => {
+    const x = off + i, lv = Math.max(0, Math.min(ph * 8, Math.round((b.c - mn) / (mx - mn) * ph * 8))), key = upAll ? 'ok' : 'bad';
+    for (let r = 0; r < ph; r++) { const f = Math.max(0, Math.min(8, lv - (ph - 1 - r) * 8)); if (f > 0) G[r][x] = [f >= 8 ? '█' : '▁▂▃▄▅▆▇'[f - 1], key, f >= 8 ? .6 : 0]; }
+  });
+  const lr = Math.floor(hy(px) / 2), step = Math.max(1, Math.round(ph / 5)), yl = r => mx - (r * 2 + .5) / (N - 1) * (mx - mn), L = [];
+  L.push(BD(tc('lumen', D.sym)) + tc('mute', ' ' + (NAMES[D.sym] || '')) + '   ' + BD(tc('ink', fp(px))) + '  ' + fchg(chg) + tc('mute', '    O ') + tc('ink', fp(lb.o)) + tc('mute', ' H ') + tc('ink', fp(lb.h)) + tc('mute', ' L ') + tc('ink', fp(lb.l)) + tc('mute', ' C ') + tc('ink', fp(lb.c)) + tc('mute', '  V ') + tc('ink', fv(lb.v)));
+  for (let r = 0; r < ph; r++) {
+    const lab = r === lr ? bgf(px >= lb.o ? [28, 74, 52] : [92, 38, 42], BD(tc('lumen', rpad(fp(px), yw - 1))), px >= lb.o ? 42 : 41) + ' ' : r % step === 0 ? tc('mute', rpad(fp(yl(r)), yw - 1)) + ' ' : ' '.repeat(yw);
+    L.push(lab.replace(/ $/, '') + tc('rim', '│') + rowStr(G[r], pw, r === lr ? ['┈', 'mute', .3] : null));
+  }
+  const vmx = Math.max.apply(null, vis.map(b => b.v)) || 1, V = [[], [], []];
+  vis.forEach((b, i) => { const x = off + i, lv = Math.round(b.v / vmx * 24), key = b.c >= b.o ? 'ok' : 'bad'; for (let r = 0; r < 3; r++) { const f = Math.max(0, Math.min(8, lv - (2 - r) * 8)); if (f > 0) V[r][x] = [f >= 8 ? '█' : '▁▂▃▄▅▆▇'[f - 1], key, .45]; } });
+  for (let r = 0; r < 3; r++) L.push(tc('mute', rpad(r === 0 ? 'VOL ' + fv(vmx) : '', yw - 1)) + ' ' + tc('rim', '│').replace(/^/, '') .slice(0, 0) + tc('rim', '│') + rowStr(V[r], pw));
+  const xl = ' '.repeat(pw).split(''), put = (s, at) => { for (let i = 0; i < s.length; i++) if (at + i >= 0 && at + i < pw) xl[at + i] = s[i]; };
+  put(tlab(vis[0].t, T.k), off); const e = tlab(vis[vis.length - 1].t, T.k); put(e, pw - e.length);
+  if (pw > 56) { const m = tlab(vis[Math.floor(vis.length / 2)].t, T.k); put(m, Math.floor((off + pw - m.length) / 2)); }
+  L.push(' '.repeat(yw) + tc('mute', xl.join(''))); return L;
+}
+PN.chart = {
+  t: () => TS.det ? TS.det.sym + ' · ' + TFS[TS.det.tf].k + ' · ' + (TS.det.mode === 'c' ? 'candles' : 'line') : 'CHART', right: () => TS.det && TS.det.kind ? tc('mute', TS.det.kind === 'crypto' ? 'Binance' : 'Yahoo Finance') : '',
+  draw(iw, ih) {
+    const D = TS.det; if (!D) return [];
+    if (D.err) return [tc('bad', '✖ ' + D.err), '', tc('mute', 'Type  :  to open another symbol, or press Esc to go back')];
+    if (!D.bars) return [tc('mute', sp() + ' fetching ' + D.sym + ' ' + TFS[D.tf].k + ' candles…'), ''].concat([0, 1, 2, 3, 4, 5].map(k => skel(TS.tick, k)));
+    return chartLines(D, iw, ih);
+  }
+};
+PN.stats = {
+  t: 'ANALYSIS', right: () => TS.det ? tc('mute', TFS[TS.det.tf].k + ' window') : '',
+  draw(iw) {
+    const D = TS.det; if (!D || !D.bars) return [tc('mute', sp() + ' waiting for candles…')];
+    const B = D.bars, c = B.map(b => b.c), q = TQ[D.sym] || {}, px = q.price != null ? q.price : c[c.length - 1];
+    const s20 = sma(c, 20), s50 = sma(c, 50), r = rsi(c), hi = Math.max.apply(null, B.map(b => b.h)), lo = Math.min.apply(null, B.map(b => b.l)), av = B.reduce((s, b) => s + b.v, 0) / B.length;
+    const kv = (k, v) => tc('mute', pad(k, 9)) + v, rel = m => m == null ? tc('mute', '—') : tc(px >= m ? 'ok' : 'bad', fp(m) + (px >= m ? '  ▲' : '  ▼'));
+    let sig = 'NEUTRAL', sk = 'warn'; if (r != null) { if (r >= 70) { sig = 'OVERBOUGHT'; sk = 'bad'; } else if (r <= 30) { sig = 'OVERSOLD'; sk = 'ok'; } }
+    if (s20 && s50) { if (px > s20 && s20 > s50) { sig = 'BULLISH TREND'; sk = 'ok'; } else if (px < s20 && s20 < s50) { sig = 'BEARISH TREND'; sk = 'bad'; } }
+    const bw = Math.max(8, iw - 2), pos = hi > lo ? Math.max(0, Math.min(bw - 1, Math.round((px - lo) / (hi - lo) * (bw - 1)))) : 0, rp = r == null ? 0 : Math.round(r / 100 * (bw - 1));
+    let rb = '', pb = ''; for (let i = 0; i < bw; i++) { rb += i === rp ? BD(tc('lumen', '◆')) : rgbf(mixc(TH.ok, TH.bad, i / (bw - 1)), '━', i < bw / 2 ? 'ok' : 'bad'); pb += i === pos ? BD(tc('lumen', '◆')) : tc('rim', '━'); }
+    return [kv('LAST', BD(tc('lumen', fp(px)))), kv('CHANGE', fchg(q.chg)), kv('DAY HI', tc('ink', fp(q.hi))), kv('DAY LO', tc('ink', fp(q.lo))), kv('VOLUME', tc('ink', fv(q.vol))), '',
+      kv('SMA 20', rel(s20)), kv('SMA 50', rel(s50)), kv('RSI 14', r == null ? tc('mute', '—') : BD(tc(r >= 70 ? 'bad' : r <= 30 ? 'ok' : 'ink', r.toFixed(1)))), rb, '',
+      kv('WIN HI', tc('ink', fp(hi))), kv('WIN LO', tc('ink', fp(lo))), pb, kv('AVG VOL', tc('ink', fv(av))), '', kv('SIGNAL', BD(tc(sk, sig))), tc('mute', 'indicators only · not advice')];
+  }
+};
+PN.book = {
+  t: 'ORDER BOOK', right: () => tc('mute', 'Binance · live'),
+  draw(iw, ih) {
+    const D = TS.det; if (!D || !D.book) return [tc('mute', sp() + ' loading depth…')];
+    const n = Math.max(2, Math.floor((ih - 2) / 2)), A = D.book.a.slice(0, n).reverse(), Bd = D.book.b.slice(0, n), mxq = Math.max.apply(null, A.concat(Bd).map(x => x[1])) || 1, bw = Math.max(0, iw - 22);
+    const row = (x, k) => tc(k, rpad(fp(x[0]), 11)) + tc('ink', rpad(x[1] >= 100 ? num(x[1], 0) : num(x[1], 4), 9)) + ' ' + cf(k, '█'.repeat(Math.max(1, Math.round(x[1] / mxq * bw))), .35);
+    const sa = D.book.a.reduce((s, x) => s + x[1], 0), sb = D.book.b.reduce((s, x) => s + x[1], 0), im = sa + sb ? sb / (sa + sb) : .5, spr = D.book.a[0] && D.book.b[0] ? D.book.a[0][0] - D.book.b[0][0] : 0;
+    return A.map(x => row(x, 'bad')).concat([tc('rim', '── ') + tc('mute', 'spread ') + tc('ink', fp(spr)) + tc('mute', '   bids ') + tc(im >= .5 ? 'ok' : 'bad', Math.round(im * 100) + '%')], Bd.map(x => row(x, 'ok')));
+  }
+};
+
+/* ---------- layout ---------- */
+function layoutFor(v, W) {
+  const wide = W >= 128, D = TS.det, cr = D && D.kind === 'crypto';
+  const Ls = {
+    1: wide ? [[.35, [['crypto', .58], ['forex', .42]]], [.32, [['indices', .2], ['stocks', .27], ['nse', .2], ['sess', .33]]], [.33, [['fng', .22], ['movers', .3], ['news', .48]]]]
+      : [[.5, [['crypto', .5], ['forex', .25], ['sess', .25]]], [.5, [['indices', .2], ['stocks', .25], ['movers', .2], ['news', .35]]]],
+    2: [[.62, [['crypto', .62], ['heatc', .38]]], [.38, [['fng', .32], ['news', .68]]]],
+    3: [[.6, [['indices', .25], ['stocks', .4], ['nse', .35]]], [.4, [['sess', .38], ['heate', .62]]]],
+    4: [[.6, [['forex', .45], ['fxm', .55]]], [.4, [['sess', .32], ['news', .68]]]],
+    5: [[1, [['heat', 1]]]],
+    6: [[.62, [['news', 1]]], [.38, [['fng', .3], ['sess', .3], ['sys', .4]]]],
+    7: [[.55, [['pf', .6], ['jr', .4]]], [.45, [['sys', .45], ['sess', .3], ['fng', .25]]]],
+    8: [[.72, [['chart', 1]]], [.28, cr ? [['stats', .5], ['book', .5]] : [['stats', .62], ['sess', .38]]]]
+  };
+  let cols = Ls[v] || Ls[1];
+  if (W < 100 && cols.length > 1) cols = [[1, cols[0][1]]];
+  return cols;
+}
+const panelIds = W => [].concat.apply([], layoutFor(TS.view, W).map(c => c[1].map(p => p[0])));
+function bodyLines(W, BH) {
+  const cols = layoutFor(TS.view, W), usable = W - (cols.length - 1), ids = panelIds(W);
+  if (ids.indexOf(TS.fid) < 0) TS.fid = ids.filter(i => PN[i].items)[0] || ids[0];
+  let used = 0;
+  const blocks = cols.map((c, ci) => {
+    const w = ci === cols.length - 1 ? usable - used : Math.floor(usable * c[0]); used += w;
+    let hu = 0, lines = [];
+    c[1].forEach((p, pi) => {
+      const h = pi === c[1].length - 1 ? Math.max(3, BH - hu) : Math.max(4, Math.floor(BH * p[1])); hu += h;
+      const P = PN[p[0]], foc = TS.fid === p[0], t = typeof P.t === 'function' ? P.t() : P.t, iw = w - 4, ih = Math.max(0, h - 2);
+      let body = []; try { body = P.draw(iw, ih, foc, p[0]) || []; } catch (e) { body = [tc('bad', 'panel error: ' + e.message)]; }
+      lines = lines.concat(panelRaw(t, P.right ? P.right() : '', body, w, h, foc));
+    });
+    lines = lines.slice(0, BH); while (lines.length < BH) lines.push(' '.repeat(w));
+    return { w, lines };
+  });
+  const out = []; for (let r = 0; r < BH; r++) out.push(blocks.map(b => b.lines[r]).join(' '));
+  return out;
+}
+
+/* ---------- chrome: header, tape, tabs, command bar ---------- */
+function toastStr() {
+  const t = TS.toast; if (!t) return ''; const a = Date.now() - t.t; if (a > 3200) { TS.toast = null; return ''; }
+  const e = a < 260 ? 1 - Math.pow(1 - a / 260, 3) : a > 2940 ? Math.max(0, 1 - (a - 2940) / 260) : 1, full = ' ● ' + t.m + ' ', n = Math.max(3, Math.round(full.length * e));
+  return bgf([30, 33, 42], tc(t.k, full.slice(0, n)), 100);
+}
+function headerLine(W) {
+  const s = ses(), u = (s && s.user) || {}, live = Object.keys(S).some(k => S[k].ok && Date.now() - S[k].t < 45000);
+  const brand = NC ? ' ASAX ' : TC24 ? '\x1b[48;2;244;246;251m\x1b[38;2;12;13;16m\x1b[1m ASAX \x1b[0m' : inv(' ASAX ');
+  const left = ' ' + brand + ' ' + BD(tc('lumen', 'FINANCE')) + tc('mute', '  terminal v' + VERSION);
+  const d = new Date(), tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Africa/Nairobi' ? ' EAT' : ''; } catch (e) { return ''; } })();
+  const right = (live ? tc('ok', '● LIVE') : tc('warn', '○ OFFLINE')) + tc('mute', '   ') + (s ? tc('ok', '●') + ' ' + tc('ink', String(u.name || u.code || 'user').split(' ')[0]) + tc('mute', u.role ? ' · ' + u.role : '') : tc('mute', '○ guest')) + tc('mute', '   ') + tc('silver', d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }) + '  ') + BD(tc('lumen', d.toLocaleTimeString('en-GB'))) + tc('mute', tz) + ' ';
+  let mid = toastStr(); const free = W - vlen(left) - vlen(right) - vlen(mid);
+  if (free < 2) mid = ''; const g1 = mid ? Math.floor((W - vlen(left) - vlen(right) - vlen(mid)) / 2) : 0;
+  return left + ' '.repeat(Math.max(0, mid ? g1 : W - vlen(left) - vlen(right))) + mid + ' '.repeat(Math.max(0, mid ? W - vlen(left) - vlen(right) - vlen(mid) - g1 : 0)) + right;
+}
+function tapeLine(W) {
+  const n = Date.now();
+  if (n - TS.tape.t > 1000) {
+    const a = [], put = (t, k, b) => { for (const ch of t) a.push([ch, k, b]); };
+    [].concat(TG.crypto, TG.indices, TG.stocks, TG.forex, TG.nse).forEach(s => { const q = TQ[s]; if (!q || q.price == null) return; put(s, 'lumen', 1); put(' ' + fp(q.price) + ' ', 'ink'); if (q.chg != null) put((q.chg >= 0 ? '▲' : '▼') + Math.abs(q.chg).toFixed(2) + '%', q.chg >= 0 ? 'ok' : 'bad'); put('   ·   ', 'rim'); });
+    TS.tape = { t: n, a };
+  }
+  const a = TS.tape.a; if (!a.length) return ' ' + tc('mute', sp() + ' connecting to market feeds…');
+  const off = Math.floor(TS.tick / 2); let s = '', last = null, buf = '';
+  const flush = () => { if (!buf) return; const p = last.split('|'); s += p[1] === '1' ? BD(tc(p[0], buf)) : tc(p[0], buf); buf = ''; };
+  for (let i = 0; i < W; i++) { const e = a[(off + i) % a.length], edge = i < 4 || i > W - 5, k = (edge ? 'mute' : e[1]) + '|' + (!edge && e[2] ? 1 : 0); if (k !== last) { flush(); last = k; } buf += e[0]; }
+  flush(); return s;
+}
+function tabLine(W) {
+  let l = ' ';
+  Object.keys(VN).forEach(k => { const on = +k === TS.view, t = ' ' + k + ' ' + VN[k] + ' '; l += (on ? bgf([40, 44, 56], BD(tc('lumen', t)), 100) : tc('mute', t)) + ' '; });
+  if (TS.view === 8 && TS.det) l += bgf([40, 44, 56], BD(tc('lumen', ' ⌕ ' + TS.det.sym + ' ')), 100);
+  const R = tc('mute', 'refresh ' + cfg.refreshSec + 's '); return pad(clip(l, W - vlen(R)), W - vlen(R)) + R;
+}
+function cmdLine(W) {
+  if (TS.cmd !== null) return ' ' + (NC ? 'ASAX' : TC24 ? '\x1b[48;2;244;246;251m\x1b[38;2;12;13;16m\x1b[1m ASAX \x1b[0m' : inv(' ASAX ')) + ' ' + tc('mute', '❯ ') + BD(tc('lumen', TS.cmd)) + (Math.floor(TS.tick / 5) % 2 ? tc('lumen', '▏') : ' ') + tc('mute', '   Enter go · Esc cancel · BTC · NVDA · EUR/USD · SCOM.NR · crypto · news · pf · help');
+  return ' ' + tc('lumen', 'ASAX') + ' ' + tc('mute', '❯ press ') + BD(tc('lumen', ':')) + tc('mute', ' and type a symbol (BTC, NVDA, EUR/USD, SCOM.NR) or a view (crypto, forex, heat, news, pf)');
+}
+function hintLine(W) {
+  const k = (a, b) => BD(tc('ink', a)) + tc('mute', ' ' + b), sep = tc('rim', '  ·  ');
+  const L = TS.view === 8 ? [k('←→', 'timeframe'), k('c', 'candles/line'), k('r', 'reload'), k('Esc', 'back'), k(':', 'symbol'), k('?', 'help'), k('q', 'quit')] : [k('↑↓', 'select'), k('Tab', 'panel'), k('←→', 'view'), k('1-7', 'jump'), k('Enter', 'chart'), k('o', 'open news'), k(':', 'command'), k('?', 'help'), k('q', 'quit')];
+  const R = tc('mute', 'powered by ') + grad('ASAX CLOUD') + ' ', l = ' ' + L.join(sep); return pad(clip(l, W - vlen(R)), W - vlen(R)) + R;
+}
+function helpBody(W, BH) {
+  const K = (a, b) => '  ' + BD(tc('lumen', pad(a, 14))) + tc('ink', b);
+  const lines = [tc('acc', 'NAVIGATE'), K('1 … 7', 'jump to a view'), K('← →', 'previous / next view (timeframe inside a chart)'), K('Tab / Shift-Tab', 'move between panels (the lit rim is focus)'), K('↑ ↓  PgUp PgDn', 'select a row'), K('Enter', 'open the chart for the selected symbol'), K('Esc', 'back from a chart'), '',
+    tc('acc', 'COMMAND BAR  (press :)'), K('BTC  NVDA', 'open any symbol — crypto, stock, index, NSE'), K('EUR/USD', 'forex pairs'), K('crypto forex heat news', 'switch view'), K('pf add BTC 0.5 60000', 'add / update a position'), K('pf rm BTC', 'remove a position'), K('refresh', 'reload every feed'), '',
+    tc('acc', 'IN A CHART'), K('c', 'toggle candles / line'), K('r', 'reload candles'), K('o', 'open selected headline in your browser (news)'), '', tc('mute', '  Data: Binance · Yahoo Finance · open.er-api · CryptoCompare · alternative.me · your RSS feeds'), tc('mute', '  Press any key to close')];
+  const w = Math.min(86, W - 4), h = Math.min(BH, lines.length + 2), box2 = panelRaw('KEYBOARD & COMMANDS', '', lines, w, h, true), m = Math.floor((W - w) / 2), top = Math.max(0, Math.floor((BH - h) / 2));
+  const out = []; for (let r = 0; r < BH; r++) { const i = r - top; out.push(i >= 0 && i < box2.length ? ' '.repeat(m) + box2[i] + ' '.repeat(W - m - w) : ' '.repeat(W)); } return out;
+}
+function frame() {
+  const o = process.stdout, W = Math.max(40, o.columns || 100), H = Math.max(10, o.rows || 30);
+  if (W < 84 || H < 22) { const m = [tc('lumen', 'ASAX FINANCE'), tc('mute', 'Make the window bigger (at least 84×22) — now ' + W + '×' + H), tc('mute', 'q to quit')], out = []; for (let r = 0; r < H; r++) out.push(pad(clip(ctr(m[r - Math.floor(H / 2) + 1] || '', W), W), W)); return out; }
+  const BH = H - 5, L = [headerLine(W), tapeLine(W), tabLine(W)].concat(TS.help ? helpBody(W, BH) : bodyLines(W, BH), [cmdLine(W), hintLine(W)]);
+  return L.map(l => pad(clip(l, W), W));
+}
+
+/* ---------- input ---------- */
+function runCmd(raw) {
+  const s = raw.trim(); if (!s) return; const p = s.split(/\s+/), c = p[0].toLowerCase();
+  const V = { overview: 1, home: 1, ov: 1, crypto: 2, equities: 3, stocks: 3, indices: 3, nse: 3, forex: 4, fx: 4, heat: 5, heatmap: 5, news: 6, pf: 7, portfolio: 7, journal: 7, account: 7 };
+  if (['q', 'quit', 'exit'].includes(c)) return TS.quit();
+  if (c === 'r' || c === 'refresh') { refreshAll(); return toast('Refreshing every feed'); }
+  if (c === 'help' || c === '?') { TS.help = true; return; }
+  if (c === 'pf' && p[1] === 'add') { if (!p[2] || !+p[3] || !+p[4]) return toast('usage: pf add SYM qty cost', 'bad'); const pf = readJSON(F.pf, {}); pf[p[2].toUpperCase()] = { qty: +p[3], cost: +p[4] }; writeJSON(F.pf, pf); TS.pfC.t = 0; fPf().catch(() => {}); setView(7); return toast('Saved ' + p[2].toUpperCase()); }
+  if (c === 'pf' && (p[1] === 'rm' || p[1] === 'remove')) { const pf = readJSON(F.pf, {}); delete pf[(p[2] || '').toUpperCase()]; writeJSON(F.pf, pf); TS.pfC.t = 0; return toast('Removed ' + (p[2] || '').toUpperCase()); }
+  if (V[c] && p.length === 1) return setView(V[c]);
+  const sym = s.toUpperCase().replace(/\s+/g, '');
+  if (/^[\^A-Z0-9.\/=\-]{1,14}$/.test(sym)) return openDetail(sym);
+  toast('Unknown command: ' + s, 'bad');
+}
+function setView(v) { TS.view = v; const ids = panelIds(Math.max(40, process.stdout.columns || 100)); TS.fid = ids.filter(i => PN[i].items)[0] || ids[0]; }
+function focusStep(d) { const ids = panelIds(Math.max(40, process.stdout.columns || 100)), i = ids.indexOf(TS.fid); TS.fid = ids[(i + d + ids.length) % ids.length]; }
+function selStep(d) { const P = PN[TS.fid]; if (!P || !P.items) return; const n = P.items().length; if (!n) return; TS.sel[TS.fid] = Math.max(0, Math.min(n - 1, (TS.sel[TS.fid] || 0) + d)); }
+function openLink() {
+  const P = PN[TS.fid]; if (!P || !P.news) return toast('Select a headline first (Tab to the news panel)', 'warn');
+  const n = TD.news[TS.sel[TS.fid] || 0]; if (!n || !n.u) return toast('No link for that headline', 'warn');
+  try { const cp = require('child_process'), cmd = process.platform === 'darwin' ? ['open', [n.u]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', n.u]] : ['xdg-open', [n.u]]; cp.spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore' }).on('error', () => toast('Could not open a browser', 'bad')).unref(); toast('Opening in your browser'); } catch (e) { toast('Could not open a browser', 'bad'); }
+}
+function refreshAll() { Object.keys(S).forEach(k => S[k].go && S[k].go()); if (TS.det) { TS.det.pxT = 0; loadBars(); } }
+function tfStep(d) { const D = TS.det; if (!D) return; D.tf = (D.tf + d + TFS.length) % TFS.length; D.bars = null; loadBars(); toast('Timeframe ' + TFS[D.tf].k); }
+function onTermKey(str, k) {
+  k = k || {};
+  if (k.ctrl && k.name === 'c') return TS.quit();
+  if (TS.help) { TS.help = false; return; }
+  if (TS.cmd !== null) {
+    if (k.name === 'escape') TS.cmd = null;
+    else if (k.name === 'return' || k.name === 'enter') { const c = TS.cmd; TS.cmd = null; runCmd(c); }
+    else if (k.name === 'backspace') TS.cmd = TS.cmd.slice(0, -1);
+    else if (str && !k.ctrl && !k.meta && str >= ' ') TS.cmd += str.replace(/[\x00-\x1f\x7f]/g, '');
     return;
   }
-  if (sub === 'status') { const r = await api('stkStatus', { checkoutId: rest[0] }); console.log(bold(r.status) + ' ' + dim(r.desc || '') + (r.receipt ? '  receipt ' + r.receipt : '')); return; }
-  if (sub === 'send' || sub === 'transfer') {                      // pay send <staff-code> <amount> [note]
-    const { f, r } = flags(rest); const to = (r[0] || '').trim(); if (!to) throw new Error('usage: pay send <staff-code> <amount> [note]'); const m = amt(r[1]);
-    await sure(f, 'Send ' + bold(kes(m)) + ' to staff ' + bold(to) + (r[2] ? '\nnote: ' + r.slice(2).join(' ') : ''));
-    const pin = await askPin();
-    const x = await api('transfer', { ref: rid('TRF'), amount: m, amountKES: m, totalKES: m, currency: 'KES', method: 'staff', to, name: r.slice(2).join(' ') || ('To ' + to), pin });
-    ok(x.duplicate ? 'already processed' : 'sent ' + kes(m) + ' to ' + to); return;
+  const V = TS.view;
+  if (str === 'q') return TS.quit();
+  if (str === ':' || str === '/') { TS.cmd = ''; return; }
+  if (str === '?') { TS.help = true; return; }
+  if (str === 'r') { refreshAll(); return toast('Refreshing every feed'); }
+  if (k.name === 'escape') { if (V === 8) setView(TS.prev || 1); return; }
+  if (/^[1-7]$/.test(str || '')) return setView(+str);
+  if (V === 8) { if (k.name === 'left') tfStep(-1); else if (k.name === 'right' || str === 't') tfStep(1); else if (str === 'c' && TS.det) { TS.det.mode = TS.det.mode === 'c' ? 'l' : 'c'; toast(TS.det.mode === 'c' ? 'Candles' : 'Line chart'); } return; }
+  if (k.name === 'tab') return focusStep(k.shift ? -1 : 1);
+  if (k.name === 'left') return setView(V <= 1 ? 7 : V - 1);
+  if (k.name === 'right') return setView(V >= 7 ? 1 : V + 1);
+  if (k.name === 'up' || str === 'k') return selStep(-1);
+  if (k.name === 'down' || str === 'j') return selStep(1);
+  if (k.name === 'pageup') return selStep(-6);
+  if (k.name === 'pagedown') return selStep(6);
+  if (k.name === 'home') return selStep(-1e6);
+  if (k.name === 'end') return selStep(1e6);
+  if (k.name === 'return' || k.name === 'enter') { const P = PN[TS.fid]; if (!P || !P.items) return; if (P.news) return openLink(); const it = P.items()[TS.sel[TS.fid] || 0]; if (it) openDetail(it); return; }
+  if (str === 'o') return openLink();
+}
+
+/* ---------- boot animation ---------- */
+async function boot(full) {
+  const o = process.stdout, W = o.columns || 100, H = o.rows || 30;
+  if (NC || process.env.ASAX_NO_INTRO || !TTY) return;
+  const A = ['  █████╗ ███████╗ █████╗ ██╗  ██╗', ' ██╔══██╗██╔════╝██╔══██╗╚██╗██╔╝', ' ███████║███████╗███████║ ╚███╔╝ ', ' ██╔══██║╚════██║██╔══██║ ██╔██╗ ', ' ██║  ██║███████║██║  ██║██╔╝ ██╗', ' ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝'];
+  const top = Math.max(1, Math.floor((H - (A.length + (full ? 9 : 4))) / 2)), left = Math.max(1, Math.floor((W - 34) / 2)), put = (r, c, s) => o.write('\x1b[' + r + ';' + c + 'H' + s);
+  o.write('\x1b[2J');
+  const N = full ? 16 : 10;
+  for (let f = 0; f <= N; f++) {
+    const front = Math.round(f / N * 40);
+    A.forEach((ln, r) => { let s = ''; [...ln].forEach((ch, i) => { s += i > front ? ' ' : (i > front - 2 && ch !== ' ') ? tc('lumen', ch) : rgbf(mixc(TH.lumen, TH.acc, i / 34), ch, 'silver'); }); put(top + r, left, s); });
+    await sleep(26);
   }
-  if (sub === 'withdraw') {                                         // pay withdraw <amount>
-    const { f, r } = flags(rest); const m = amt(r[0]);
-    await sure(f, 'Request withdrawal of ' + bold(kes(m)) + ' from your Kian account'); const pin = await askPin();
-    const x = await api('withdrawRequest', { amount: m, currency: 'KES', method: 'bank', pin, ref: rid('WDR') }); delete x.ok; ok('withdrawal requested ' + dim(JSON.stringify(x))); return;
+  const sub = 'F I N A N C E   T E R M I N A L', sr = top + A.length + 1, sl = Math.max(1, Math.floor((W - sub.length) / 2));
+  for (let k = 1; k <= sub.length; k += 2) { put(sr, sl, tc('silver', sub.slice(0, k))); await sleep(9); }
+  put(sr, sl, tc('silver', sub));
+  if (full) {
+    const st = ['Linking ASAX CLOUD', 'Opening market feeds', 'Verifying device with Sentinel', 'Loading your workspace'];
+    for (let i = 0; i < st.length; i++) {
+      for (let k = 0; k < 3; k++) { put(sr + 2 + i, left + 2, tc('acc', FR[(k * 3 + i) % FR.length]) + ' ' + tc('silver', st[i])); await sleep(34); }
+      put(sr + 2 + i, left + 2, tc('ok', '✔') + ' ' + tc('ink', st[i]) + '   ');
+    }
+    const pb = 'powered by ' + 'ASAX CLOUD'; put(sr + 8, Math.max(1, Math.floor((W - pb.length) / 2)), tc('mute', 'powered by ') + grad('ASAX CLOUD'));
   }
-  if (sub === 'mpesa' || sub === 'b2c' || sub === 'cashout') {      // pay mpesa <phone> <amount>
-    const { f, r } = flags(rest); if (!r[0]) throw new Error('usage: pay mpesa <phone> <amount>'); const m = amt(r[1]);
-    await sure(f, 'M-Pesa payout of ' + bold(kes(m)) + ' to ' + bold(r[0]) + dim('  (a withdrawal fee applies)')); const pin = await askPin();
-    const x = await api('b2c_payment', { phone: r[0], amount: m, pin, ref: rid('B2C') }); delete x.ok; ok('payout queued ' + dim(JSON.stringify(x))); return;
-  }
-  throw new Error('pay: balance | topup <amt> <phone> | send <code> <amt> | withdraw <amt> | mpesa <phone> <amt> | status <id>   (add -y to skip confirmation)');
-};
-
-C.stake = async a => {                                              // stake <amount> <7|30|90>
-  needLogin(); const { f, r } = flags(a); const m = amt(r[0]); let d = +r[1];
-  if (![7, 30, 90].includes(d)) { d = await choose('Lock for how long?', [{ label: '7', value: 7, desc: 'days · 1.5× yield, 60% loss shield' }, { label: '30', value: 30, desc: 'days · 2× yield' }, { label: '90', value: 90, desc: 'days · 3× yield' }]); if (!d) throw new Error('usage: stake <amount> <7|30|90>'); }
-  await sure(f, 'Stake ' + bold(kes(m)) + ' for ' + bold(d + ' days')); const pin = await askPin();
-  const x = await api('econStake', { amount: m, days: d, pin }); delete x.ok; ok('staked ' + kes(m) + ' / ' + d + 'd'); };
-C.unstake = async a => {
-  needLogin(); const { f, r } = flags(a); let id = r[0];
-  if (!id) { const e = await api('econMine'); const st = (e.stakes || []).filter(x => x.status === 'active'); if (!st.length) throw new Error('no active stakes'); id = await choose('Unstake which?', st.map(x => ({ label: x.id, value: x.id, desc: kes(x.amt) + ' · ' + x.days + 'd · accrued ' + num(x.acc) }))); if (!id) throw new Error('cancelled'); }
-  await sure(f, 'Unstake ' + bold(id) + dim('  (early exit may cost part of the yield)')); const pin = await askPin();
-  const x = await api('econUnstake', { id, pin }); delete x.ok; ok('unstaked ' + dim(JSON.stringify(x))); };
-
-C.loan = async a => {
-  needLogin(); const sub = (a[0] || '').toLowerCase(), { f, r } = flags(a.slice(1));
-  if (!sub || sub === 'status') { const p = await api('poolState'); const s = p.pool || p; console.log(box(['Owed   ' + bold((+s.loan > 0 ? red : green)(kes(s.loan || 0))), 'Repaid ' + bold(kes(s.repaid || 0)), s.req ? amber('Pending request: ' + kes(s.req.amt) + ' — ' + (s.req.note || 'awaiting admin')) : dim('no pending request')], { title: 'LOAN' })); return; }
-  if (sub === 'request' || sub === 'get' || sub === 'borrow') {
-    const m = amt(r[0]); await sure(f, 'Request a loan of ' + bold(kes(m)) + dim('  (auto-approved inside your limit, otherwise sent to an admin)'));
-    const p = await api('poolLoan', { amount: m }); const s = p.pool || p;
-    console.log(s.req && s.req.status === 'pending' ? amber('  ⏳ sent for admin approval: ' + (s.req.note || '')) : green('  ✔ approved — owed ' + kes(s.loan))); return;
-  }
-  if (sub === 'repay') { const m = amt(r[0]); const from = (r[1] || 'kian').toLowerCase(); await sure(f, 'Repay ' + bold(kes(m)) + ' from your ' + bold(from === 'pool' ? 'trading pool' : 'Kian balance')); await api('poolRepay', { amount: m, from }); ok('repaid'); return; }
-  if (sub === 'pending') { const x = await api('poolMaster'); show(x); return; }
-  if (sub === 'approve' || sub === 'reject') {                       // admin
-    const code = r[0]; if (!code) throw new Error('usage: loan ' + sub + ' <staff-code>   (loan pending shows who is waiting)');
-    await sure(f, sub.toUpperCase() + ' loan request of ' + bold(code)); await api('poolLoanDecide', { code, approve: sub === 'approve' }); ok(sub + 'd ' + code); return;
-  }
-  throw new Error('loan: status | request <amt> | repay <amt> [pool] | pending | approve <code> | reject <code>');
-};
-
-C.trade = async a => {                                              // the auto-trading pool
-  needLogin(); const sub = (a[0] || '').toLowerCase(), { f, r } = flags(a.slice(1));
-  if (!sub || sub === 'status') { const p = await api('poolState'); show(p.pool || p); return; }
-  if (sub === 'auto') {                                              // trade auto on [pct 5-80] | off
-    const on = /^(on|1|yes|true)$/i.test(r[0] || ''), off = /^(off|0|no|false)$/i.test(r[0] || ''); if (!on && !off) throw new Error('usage: trade auto on [percent 5-80] | trade auto off');
-    const pct = +r[1] || 20;
-    await sure(f, on ? 'Switch auto-trade ' + bold('ON') + ': the system moves ' + bold(pct + '%') + ' of your Kian balance into trading each round.' : 'Switch auto-trade ' + bold('OFF') + ': positions close and the money returns to your Kian account.');
-    const x = await api('poolSetup', on ? { autoOn: true, autoPct: pct } : { autoOn: false }); ok('auto-trade ' + (on ? 'ON ' + pct + '%' : 'OFF')); if (x.settled) show(x.settled); return;
-  }
-  if (sub === 'alloc' || sub === 'allocate') { const m = amt(r[0]); const lev = +r[1] || undefined; await sure(f, 'Move ' + bold(kes(m)) + ' into the trading pool' + (lev ? ' at x' + lev : '')); await api('poolAlloc', { amount: m, lev }); ok('allocated'); return; }
-  if (sub === 'recall') { const m = amt(r[0]); await sure(f, 'Recall ' + bold(kes(m)) + ' from the pool to your Kian account'); await api('poolRecall', { amount: m }); ok('recalled'); return; }
-  if (sub === 'tick') { const p = await api('poolTick'); show(p.pool || p); return; }
-  if (sub === 'feed') { const x = await api('poolFeed'); (x.feed || x.items || []).slice(-15).forEach(i => console.log(dim(new Date(+i.t || Date.now()).toISOString().slice(5, 16).replace('T', ' ')) + '  ' + (i.m || i.msg || i.text || JSON.stringify(i)))); return; }
-  throw new Error('trade: status | auto on [pct] | auto off | alloc <amt> [lev] | recall <amt> | tick | feed');
-};
-
-C.approvals = async () => {
-  needLogin(); const x = await api('apprList'); const l = x.items || x.list || x.approvals || [];
-  if (!l.length) return console.log(dim('  nothing waiting for you'));
-  table(['ID', 'FROM', 'STAGE', 'WHAT'], l.map(i => [dim(i.Id || i.id), i.Requester || i.by || i.requester || '-', i.Stage || i.stage || '-', clip(i.Title || i.title || i.kind || i.Kind || JSON.stringify(i.Data || i.data || ''), 50)]));
-  console.log(dim('\n  approve <id>   ·   reject <id> <reason>'));
-};
-C.approve = async a => { needLogin(); const { f, r } = flags(a); if (!r[0]) throw new Error('usage: approve <id> [note]'); await sure(f, 'APPROVE request ' + bold(r[0])); await api('apprAct', { id: r[0], decision: 'approve', note: r.slice(1).join(' ') }); ok('approved ' + r[0]); };
-C.reject = async a => { needLogin(); const { f, r } = flags(a); if (!r[0] || !r[1]) throw new Error('usage: reject <id> <reason>'); await sure(f, 'REJECT request ' + bold(r[0])); await api('apprAct', { id: r[0], decision: 'reject', note: r.slice(1).join(' ') }); ok('rejected ' + r[0]); };
-
-C.payroll = async a => {
-  needLogin(); const sub = (a[0] || 'runs').toLowerCase(), { f, r } = flags(a.slice(1));
-  if (sub === 'runs' || sub === 'list') { const x = await api('runList'); const l = x.runs || x.list || []; if (!l.length) return console.log(dim('  no payroll runs')); table(['RUN', 'PERIOD', 'STATUS', 'STAFF', 'NET'], l.map(i => [dim(i.RunId || i.id), bold(i.Period || i.period), i.Status || i.status, i.n || i.count || '-', rpad(num(i.net || i.Net || i.total), 12)])); return; }
-  if (sub === 'staff') { show(await api('payStaff')); return; }
-  if (sub === 'create') { if (!/^\d{4}-\d{2}$/.test(r[0] || '')) throw new Error('usage: payroll create <YYYY-MM>'); await sure(f, 'Prepare payroll run for ' + bold(r[0])); const x = await api('runCreate', { period: r[0] }); delete x.ok; ok('run prepared ' + dim(JSON.stringify(x))); return; }
-  if (sub === 'pay') { if (!r[0]) throw new Error('usage: payroll pay <run-id>'); await sure(f, 'RELEASE payroll run ' + bold(r[0]) + dim('  — the company fund pays all staff Kian accounts'));  await api('runPay', { id: r[0] }); ok('payroll released'); return; }
-  if (sub === 'salary') { if (!r[0] || !r[1]) throw new Error('usage: payroll salary <staff-code> <basic> [allowance]'); await sure(f, 'Set salary of ' + bold(r[0]) + ' to basic ' + bold(kes(amt(r[1]))) + (r[2] ? ' + allowance ' + kes(+r[2]) : '')); const x = await api('paySet', { code: r[0], basic: +r[1], allowance: +r[2] || 0 }); delete x.ok; ok('salary saved ' + dim(JSON.stringify(x))); return; }
-  throw new Error('payroll: runs | staff | create <YYYY-MM> | pay <run-id> | salary <code> <basic> [allowance]');
-};
-
-C.mail = async a => {
-  needLogin(); const sub = (a[0] || 'inbox').toLowerCase();
-  if (['inbox', 'sent', 'archive', 'trash', 'starred'].includes(sub)) { const x = await api('mailList', { folder: sub }); const l = x.items || x.messages || x.list || []; if (!l.length) return console.log(dim('  ' + sub + ' is empty')); table(['ID', 'WHEN', 'FROM', 'SUBJECT'], l.slice(0, 25).map(m => [dim(m.Id || m.id), dim(new Date(+(m.Timestamp || m.ts || 0)).toISOString().slice(5, 16).replace('T', ' ')), clip(m.FromName || m.from || m.From || '', 22), (m.Read === 'false' || m.read === false ? bold : x => x)(clip(m.Subject || m.subject || '', 48))])); return; }
-  if (sub === 'read') { const x = await api('mailGet', { id: a[1] }); const m = x.mail || x.message || x; console.log(bold(m.Subject || m.subject || '') + '\n' + dim('from ' + (m.From || m.from || m.FromName || '') + '\n') + '\n' + (m.Body || m.body || JSON.stringify(m, null, 2))); return; }
-  if (sub === 'send') { const { f, r } = flags(a.slice(1)); if (r.length < 3) throw new Error('usage: mail send <to> <subject> <body>   (quote the subject and body)'); await sure(f, 'Send mail to ' + bold(r[0]) + '\nsubject: ' + r[1]); const x = await api('mailSend', { to: r[0], subject: r[1], body: r.slice(2).join(' '), id: rid('') }); ok('sent ' + dim('delivered ' + ((x.delivered || []).length))); return; }
-  throw new Error('mail: inbox | sent | read <id> | send <to> "<subject>" "<body>"');
-};
-C.gmail = async a => { needLogin(); const { f, r } = flags(a); if (r.length < 3) throw new Error('usage: gmail <to[,to2]> "<subject>" "<body>"   (CEO/Admin only)'); await sure(f, 'Send external e-mail to ' + bold(r[0]) + '\nsubject: ' + r[1]); const pin = await askPin(); const x = await api('gmailSend', { to: r[0], subject: r[1], body: r.slice(2).join(' '), pin }); delete x.ok; ok('e-mail sent ' + dim(JSON.stringify(x))); };
-C.fin = C.wallet; C.q = C.exit; C.money = C.pay;
-
-/* ---------- command catalogue: drives help, the arrow-key menu and Tab completion ---------- */
-const E = (g, run, d, o) => Object.assign({ g, run, d, u: run }, o || {});
-const ENTRIES = [
-  E('Markets', 'markets', 'Every section at a glance'),
-  E('Markets', 'crypto', 'Top crypto prices with 24h change'),
-  E('Markets', 'forex', 'Major pairs plus USD/KES, EUR/KES, GBP/KES'),
-  E('Markets', 'stocks', 'Your stock watchlist'),
-  E('Markets', 'indices', 'S&P 500, Nasdaq, Dow'),
-  E('Markets', 'nse', 'Nairobi Securities Exchange watchlist'),
-  E('Markets', 'price', 'Quote any symbol (dropdown, or price BTC NVDA EUR/USD)', { u: 'price [SYM...]' }),
-  E('Markets', 'watch', 'Live auto-refreshing quotes (Ctrl-C stops)', { u: 'watch [SYM...]', ask: 'Symbols (blank = crypto + forex)' }),
-  E('Markets', 'news', 'Headlines from crypto + Kenyan feeds', { u: 'news [n]' }),
-  E('Markets', 'calc', 'Calculator', { u: 'calc <expr>', ask: 'Expression (e.g. 83000*0.015)', req: 1 }),
-  E('Portfolio', 'pf', 'Your positions with live profit / loss'),
-  E('Portfolio', 'pf add', 'Add or update a position', { u: 'pf add <SYM> <qty> <cost>', ask: 'SYM qty cost (e.g. BTC 0.5 60000)', req: 1 }),
-  E('Portfolio', 'pf rm', 'Remove a position (pick from a dropdown)', { u: 'pf rm [SYM]' }),
-  E('Portfolio', 'note', 'Save a quick note', { u: 'note <text>', ask: 'Note', req: 1 }),
-  E('Portfolio', 'notes', 'Read your notes'),
-  E('ASAX Cloud', 'login', 'Sign in: staff code, role, PIN (+ master key on a new device)'),
-  E('ASAX Cloud', 'logout', 'Sign out and clear the saved session'),
-  E('ASAX Cloud', 'whoami', 'Who you are signed in as'),
-  E('ASAX Cloud', 'journal', 'Your OMNI trade history', { auth: 1 }),
-  E('ASAX Cloud', 'journal stats', 'Win rate, open/closed trades, net P/L', { auth: 1 }),
-  E('ASAX Cloud', 'journal long', 'Open a long trade', { u: 'journal long <SYM> <qty> <entry> [sl] [tp] [lev]', ask: 'SYM qty entry [sl] [tp] [lev]', req: 1, auth: 1 }),
-  E('ASAX Cloud', 'journal short', 'Open a short trade', { u: 'journal short <SYM> <qty> <entry> [sl] [tp] [lev]', ask: 'SYM qty entry [sl] [tp] [lev]', req: 1, auth: 1 }),
-  E('ASAX Cloud', 'journal close', 'Close a trade (pick it from a dropdown)', { u: 'journal close [id] [exit]', auth: 1 }),
-  E('ASAX Cloud', 'kian', 'Kian balance, streak, yield history, stakes', { auth: 1 }),
-  E('ASAX Cloud', 'checkin', 'Claim today\'s check-in bonus', { auth: 1 }),
-  E('ASAX Cloud', 'company', 'Company fund overview', { auth: 1 }),
-  E('ASAX Cloud', 'wallet', 'Finance overview (CEO / Admin / HR roles)', { auth: 1 }),
-  E('ASAX Cloud', 'payslips', 'Your approved payslips', { auth: 1 }),
-  E('ASAX PAY', 'pay', 'Balance, trading pool and loan at a glance'),
-  E('ASAX PAY', 'pay topup', 'Top up via M-Pesa STK push (waits for the result)', { u: 'pay topup <amount> <phone>', ask: 'amount phone (e.g. 1000 0712345678)', req: 1, auth: 1 }),
-  E('ASAX PAY', 'pay send', 'Send money to a staff member', { u: 'pay send <staff-code> <amount> [note]', ask: 'staff-code amount', req: 1, auth: 1 }),
-  E('ASAX PAY', 'pay withdraw', 'Request a withdrawal', { u: 'pay withdraw <amount>', ask: 'Amount', req: 1, auth: 1 }),
-  E('ASAX PAY', 'pay mpesa', 'M-Pesa payout to a phone', { u: 'pay mpesa <phone> <amount>', ask: 'phone amount', req: 1, auth: 1 }),
-  E('ASAX PAY', 'stake', 'Stake Kian for 7 / 30 / 90 days', { u: 'stake <amount> <7|30|90>', ask: 'amount days', req: 1, auth: 1 }),
-  E('ASAX PAY', 'unstake', 'Unstake (pick from a dropdown)', { u: 'unstake [id]', auth: 1 }),
-  E('ASAX PAY', 'loan', 'Loan status', { auth: 1 }),
-  E('ASAX PAY', 'loan request', 'Ask for a loan (auto-approved inside your limit)', { u: 'loan request <amount>', ask: 'Amount', req: 1, auth: 1 }),
-  E('ASAX PAY', 'loan repay', 'Repay a loan from Kian or the pool', { u: 'loan repay <amount> [pool]', ask: 'Amount', req: 1, auth: 1 }),
-  E('ASAX PAY', 'loan approve', 'Admin: approve a loan request', { u: 'loan approve <staff-code>', ask: 'Staff code', req: 1, auth: 1 }),
-  E('ASAX PAY', 'loan reject', 'Admin: reject a loan request', { u: 'loan reject <staff-code>', ask: 'Staff code', req: 1, auth: 1 }),
-  E('ASAX PAY', 'trade', 'Auto-trading pool status', { auth: 1 }),
-  E('ASAX PAY', 'trade auto', 'Turn auto-trade on (with %) or off', { u: 'trade auto on [pct] | off', ask: 'on [pct] or off', req: 1, auth: 1 }),
-  E('ASAX PAY', 'trade alloc', 'Move money into the trading pool', { u: 'trade alloc <amount> [lev]', ask: 'amount [lev]', req: 1, auth: 1 }),
-  E('ASAX PAY', 'trade recall', 'Pull money back from the pool', { u: 'trade recall <amount>', ask: 'Amount', req: 1, auth: 1 }),
-  E('ASAX PAY', 'approvals', 'Approvals waiting for you', { auth: 1 }),
-  E('ASAX PAY', 'approve', 'Approve a request', { u: 'approve <id> [note]', ask: 'id', req: 1, auth: 1 }),
-  E('ASAX PAY', 'reject', 'Reject a request', { u: 'reject <id> <reason>', ask: 'id reason', req: 1, auth: 1 }),
-  E('ASAX PAY', 'payroll', 'Payroll runs (create | pay | salary | staff)', { u: 'payroll [runs|create <YYYY-MM>|pay <id>|salary <code> <basic>]', auth: 1 }),
-  E('ASAX PAY', 'mail', 'ASAX Mail: inbox, read, send', { u: 'mail [inbox|sent|read <id>|send <to> "<subj>" "<body>"]', auth: 1 }),
-  E('ASAX PAY', 'gmail', 'Send external e-mail (CEO/Admin, PIN)', { u: 'gmail <to> "<subject>" "<body>"', ask: 'to "subject" "body"', req: 1, auth: 1 }),
-  E('ASAX Cloud', 'cnews', 'The ASAX multi-source news feed', { u: 'cnews [n]', auth: 1 }),
-  E('ASAX Cloud', 'unlock', 'Approve this device with your master key', { auth: 1 }),
-  E('Advanced', 'api', 'Call ANY backend action (dropdown of all of them)', { u: 'api [action] [\'{json}\']', auth: 1 }),
-  E('Advanced', 'actions', 'Every backend action, grouped by module', { u: 'actions [module|text]' }),
-  E('System', 'features', 'What this system can do for you'),
-  E('System', 'explore', 'Browse every command, module and action in a dropdown'),
-  E('System', 'ping', 'Test the connection to ASAX Cloud'),
-  E('System', 'version', 'Show this terminal\'s version, build, file path and whether the server has a newer one'),
-  E('System', 'update', 'Download and install the latest terminal (update --force to reinstall)'),
-  E('System', 'help modules', 'Every part of the system explained'),
-  E('System', 'help roles', 'Who can do what'),
-  E('System', 'help files', 'Config files, env vars and key bindings'),
-  E('System', 'help', 'Complete help: commands, modules, actions, roles', { u: 'help [topic|command|search <text>]' }),
-  E('System', 'menu', 'Open the arrow-key menu'),
-  E('System', 'config', 'Show the config file and settings'),
-  E('System', 'clear', 'Clear the screen'),
-  E('System', 'exit', 'Quit the terminal')
-];
-const GROUPS = [...new Set(ENTRIES.map(e => e.g))];
-const GROUP_D = { 'ASAX PAY': 'money, loans, auto-trade, payroll, mail', 'Markets': 'live prices, news, calculator', 'Portfolio': 'local positions and notes', 'ASAX Cloud': 'your account, trades, Kian, payroll', 'Advanced': 'every backend action', 'System': 'help, menu, settings' };
-const lock = e => e.auth ? amber(' [login]') : '';
-const tr = (t, n) => { t = String(t); return t.length > n ? t.slice(0, Math.max(0, n - 1)) + '…' : t; };
-
-/* ---------- the whole system, documented ---------- */
-const MODS = [
-  { id: 'markets', n: 'Markets', who: 'Everyone — no sign-in', cli: 'markets crypto forex stocks indices nse price watch news calc',
-    d: ['Live prices straight from public sources: Binance (CoinGecko fallback), Yahoo Finance, open.er-api, CryptoCompare and RSS feeds.', 'Edit watchlists and feeds in ~/.asax/config.json (see: help files).'] },
-  { id: 'portfolio', n: 'Portfolio & Notes', who: 'Everyone — stored only on this computer', cli: 'pf pf add pf rm note notes',
-    d: ['Positions with live profit / loss, valued at current prices. Never leaves your machine.'] },
-  { id: 'auth', n: 'Accounts & Sign-in', who: 'Every staff member', cli: 'login logout whoami',
-    d: ['Staff code + role + PIN. Passkeys and linked Google accounts exist in the web app. A CLI session lasts about 30 days.'] },
-  { id: 'sentinel', n: 'ASAX Sentinel (device security)', who: 'Everyone; admins manage locks', cli: 'unlock',
-    d: ['A new device — including this terminal — must be approved once with your 6-digit master key.', 'Money and PIN actions stay blocked on a freshly approved device during the cooling period. Admins can lock, release and reset.'] },
-  { id: 'omni', n: 'ASAX OMNI (trading journal)', who: 'Signed-in staff', cli: 'journal journal stats journal long|short|close',
-    d: ['Paper-trading journal: open longs and shorts with stop / take-profit / leverage, close at an exit price, see win-rate and net P/L.'] },
-  { id: 'kian', n: 'Kian Economy', who: 'Signed-in staff', cli: 'kian checkin company',
-    d: ['Your Kian balance, a daily check-in streak, staking with accrued yield, the company fund, and a verifiable ledger.'] },
-  { id: 'payroll', n: 'Finance & Payroll', who: 'Role-based — see: help roles', cli: 'payslips wallet',
-    d: ['Payslips (PAYE, NSSF, SHIF), salary changes, payroll runs and an approvals chain.', 'Salary changes by non-admins go to the CEO. Expense claims of KES 100,000 or more also need the CEO.'] },
-  { id: 'wallet', n: 'Wallet & Payments', who: 'Signed-in staff (device must be past cooling period)', cli: 'api topup | transfer | withdrawRequest',
-    d: ['Top-ups, transfers, withdrawal requests and M-Pesa (STK push, B2C payouts). Safaricom callbacks are handled by the server.'] },
-  { id: 'mail', n: 'ASAX Mail', who: 'Staff mailbox; admins manage boxes and lists', cli: 'api mailList | mailGet | mailSend',
-    d: ['Internal mail with folders, unread counts and trash. Admins provision mailboxes and mailing lists and read the log.'] },
-  { id: 'gmail', n: 'Gmail Sender', who: 'CEO / Admin only (PIN checked on every send)', cli: 'api gmailStatus | gmailSend | gmailThread',
-    d: ['Send and track external email through a connected Gmail account, including replies and threads.'] },
-  { id: 'engine', n: 'ASAX Engine (device fleet)', who: 'Devices sync; admins control the fleet', cli: 'api engFleet | engCmdList',
-    d: ['Per-device policies, remote commands, logs and kick. Every device checks in with a heartbeat and acknowledges commands.'] },
-  { id: 'profiler', n: 'ASAX Profiler', who: 'Consent-based; admins read snapshots', cli: 'api profConsentGet',
-    d: ['Consent-driven device profiling plus key-protected folders. Users control consent; admins list and snapshot.'] },
-  { id: 'academy', n: 'Academy & Trading Pool', who: 'Signed-in staff; some actions role-gated', cli: 'api acadBoard | poolState',
-    d: ['Academy progress and leaderboard, the shared trading pool (allocate, recall, loans, repayments) and rooms.'] },
-  { id: 'versions', n: 'App Versions', who: 'Everyone reads; admins publish and force', cli: 'api appVersions',
-    d: ['Which app version is current, who has what installed, and forced updates.'] },
-  { id: 'workspace', n: 'Workspace & Admin', who: 'Signed-in staff; user management is admin', cli: 'cnews api pull | userList',
-    d: ['Data sync, key-value settings, notifications, reminders, push, chat, ASAX Studio themes, the news feed and staff directory.'] }
-];
-const ROLES_H = [
-  ['CEO', 'Everything an Admin can do, plus final approval of salary changes and large expenses.'],
-  ['Admin', 'Administration: users, security (Sentinel), Engine, Mail, Gmail, versions. May view / edit pay and run payroll.'],
-  ['Manager', 'May view everyone\'s pay.'],
-  ['HR', 'May view and edit salaries; first stage of payroll approval.'],
-  ['Finance', 'May view pay; prepare and release payroll runs.'],
-  ['Accountant', 'May view pay; prepare and release payroll runs.']
-];
-const ACT = `auth|ping|p|Health check — is ASAX Cloud reachable
-auth|lookup|p|Look up a staff code: name and the roles you can sign in with
-auth|login|p|Sign in with code + role + PIN
-auth|logout|u|End the current session
-auth|verifyPin|u|Re-check your PIN before a sensitive action
-auth|changePin|u|Change your PIN
-auth|updateStatus|p|Is a newer app version rolling out
-auth|passkeyChallenge|p|One-time challenge for passkey register / sign-in
-auth|passkeyLogin|p|Sign in with a registered passkey
-auth|passkeyRegister|u|Register a passkey
-auth|passkeyList|u|List your passkeys
-auth|passkeyRemove|u|Remove a passkey
-auth|googleLogin|p|Sign in with a linked Google account
-auth|googleLink|u|Link a Google account
-auth|googleUnlink|u|Unlink the Google account
-auth|googleStatus|u|Is a Google account linked
-auth|deviceLog|p|Send an optional device log
-workspace|pull|u|Pull your data snapshot (what the web app loads)
-workspace|poll|u|Light check for new changes
-workspace|kvGet|u|Read a stored setting
-workspace|kvSet|u|Write a stored setting
-workspace|notifAdd|u|Create a notification
-workspace|notifMark|u|Mark notifications read
-workspace|notifClear|u|Clear notifications
-workspace|remSave|u|Save reminders
-workspace|pushRegister|u|Register this device for web push
-workspace|pushUnregister|u|Stop push on this device
-workspace|pushTest|u|Send yourself a test push
-workspace|pushStatus|u|Push registration status
-workspace|chatSend|u|Send a chat message
-workspace|themeGet|u|Read your ASAX Studio theme
-workspace|themeSave|u|Save your ASAX Studio theme
-workspace|news|u|ASAX multi-source news (CLI: cnews)
-workspace|newsRefresh|u|Ask the server to refresh news now
-workspace|userList|u|Staff directory (CLI: api userList)
-workspace|userAdd|a|Add a staff member
-workspace|userUpdate|a|Update a staff member
-omni|tradeSave|u|Create / update a journal trade (CLI: journal long|short|close)
-omni|tradeList|u|Your trade history (CLI: journal)
-omni|tradeFeed|u|Shared trading feed
-omni|omniKeySet|u|Store your OMNI key
-omni|omniKeyGet|u|Read your OMNI key
-wallet|topup|u|Top up your wallet
-wallet|transfer|u|Transfer funds to another staff member
-wallet|withdrawRequest|u|Request a withdrawal
-wallet|stkPush|u|Start an M-Pesa STK push
-wallet|stkStatus|u|Check an STK push
-wallet|initiate_payment|u|Start a payment
-wallet|check_status|u|Check a payment
-wallet|b2c_payment|a|M-Pesa business-to-customer payout
-payroll|finOverview|r|Finance overview (CEO / Admin / HR roles; CLI: wallet)
-payroll|payStaff|r|Everyone's pay (CEO, Admin, Manager, HR, Finance, Accountant)
-payroll|payMine|u|Your approved payslips (CLI: payslips)
-payroll|paySet|r|Set a salary (CEO / Admin / HR; others route via CEO approval)
-payroll|runCreate|r|Prepare a payroll run (CEO / Admin / Finance / Accountant)
-payroll|runList|r|List payroll runs
-payroll|runGet|r|One payroll run in detail
-payroll|runPay|r|Release a payroll run
-payroll|apprList|u|Approvals waiting for you
-payroll|apprCreate|u|Raise an approval (expense claim etc.)
-payroll|apprAct|u|Approve or reject a step
-kian|econMine|u|Your Kian balance, streak, history, stakes (CLI: kian)
-kian|econCheckin|u|Claim the daily check-in bonus (CLI: checkin)
-kian|econStake|u|Stake Kian
-kian|econUnstake|u|Unstake Kian
-kian|econLedger|u|Ledger of Kian movements
-kian|econCompany|u|Company fund overview (CLI: company)
-kian|econVerify|u|Verify ledger integrity
-kian|econEventAdd|a|Create an economy event
-kian|econEventEnd|a|End an economy event
-versions|appVersion|p|Current app version
-versions|appVersions|u|All released versions
-versions|appRegister|a|Register a new version
-versions|appForce|a|Force devices onto a version
-versions|appInstalled|u|Report the installed version
-versions|appStatus|u|Version status
-versions|appVerify|u|Verify a build
-versions|appSeal|a|Seal a release
-sentinel|secStatus|u|Is this device trusted or locked
-sentinel|secSetKey|u|Set / replace your 6-digit master key
-sentinel|secUnlock|u|Approve this device with your master key (CLI: unlock)
-sentinel|secBeat|u|Device heartbeat
-sentinel|secRegister|u|Register a device
-sentinel|secDeny|u|Deny an unknown device
-sentinel|secTemp|u|Temporary access
-sentinel|secDevices|u|Your devices
-sentinel|secDeviceRemove|u|Remove one of your devices
-sentinel|secAdminList|a|All devices and locks
-sentinel|secAdminLock|a|Lock a user or device
-sentinel|secAdminUnlock|a|Release a lockdown
-sentinel|secAdminResetKey|a|Reset a user's master key
-sentinel|secAdminDevDel|a|Remove a device
-engine|engineSync|u|A device pulls its policy
-engine|engineSavePrefs|u|Save engine preferences
-engine|engineBeat|u|Engine heartbeat
-engine|engineAck|u|Acknowledge a command
-engine|engineLogPush|u|Push logs from a device
-engine|engFleet|a|Fleet overview
-engine|engPolicyList|a|List policies
-engine|engPolicySet|a|Create / change a policy
-engine|engPolicyDel|a|Delete a policy
-engine|engCmdSend|a|Send a command to devices
-engine|engCmdList|a|List commands
-engine|engLogList|a|Read device logs
-engine|engKick|a|Kick a device
-mail|mailInit|u|Set up your ASAX Mail box
-mail|mailList|u|List messages in a folder
-mail|mailGet|u|Read one message
-mail|mailSend|u|Send a message
-mail|mailMark|u|Mark read / starred / trash
-mail|mailEmptyTrash|u|Empty the trash
-mail|mailCounts|u|Unread counts
-mail|mailAdminOverview|a|Mail system overview
-mail|mailAdminBox|a|Inspect a mailbox
-mail|mailAdminBoxDel|a|Delete a mailbox
-mail|mailAdminList|a|Mailing lists
-mail|mailAdminListDel|a|Delete a mailing list
-mail|mailAdminProvision|a|Provision mailboxes
-mail|mailAdminLog|a|Mail log
-gmail|gmailSend|a|Send an email (PIN checked on every send)
-gmail|gmailStatus|a|Is Gmail connected
-gmail|gmailLog|a|Sent-mail log
-gmail|gmailReplies|a|Incoming replies
-gmail|gmailThread|a|One conversation thread
-profiler|profBeat|u|Profiler heartbeat
-profiler|profConsentGet|u|Read your profiling consent
-profiler|profConsentSet|u|Change your profiling consent
-profiler|profFolderUnlock|u|Unlock a protected folder with its key
-profiler|profFolderSetKey|u|Set a folder key
-profiler|profFolderList|u|List protected folders
-profiler|profFolderGet|u|Open a protected folder
-profiler|profAdminList|a|List profiled devices
-profiler|profAdminGet|a|One profile in detail
-profiler|profAdminSnapshot|a|Take a snapshot
-academy|acadSave|u|Save your Academy progress
-academy|acadGet|u|Read your Academy progress
-academy|acadBoard|u|Academy leaderboard
-academy|roomPost|u|Post to a room
-academy|roomPoll|u|Poll a room
-academy|poolFeed|u|Trading-pool feed
-academy|poolState|u|Pool state
-academy|poolTick|u|Refresh the pool
-academy|poolAlloc|u|Allocate capital
-academy|poolRecall|u|Recall capital
-academy|poolLoan|u|Request a loan
-academy|poolRepay|u|Repay a loan
-academy|poolLoanDecide|r|Approve / decline a loan
-academy|poolSetup|r|Set up the pool
-academy|deskSet|r|Desk settings
-academy|poolMaster|r|Pool master view
-academy|auditUser|r|Audit a user
-academy|adminStats|r|Admin statistics`.split('\n').map(l => { const [m, n, x, ...d] = l.split('|'); return { m, n, x, d: d.join('|') }; });
-const RO = new Set(['appStatus', 'poolState', 'poolTick', 'auditUser', 'gmailStatus', 'gmailLog', 'gmailReplies', 'gmailThread', 'roomPoll', 'adminStats', 'acadGet', 'acadBoard', 'secStatus', 'secAdminList', 'secDevices', 'appVersion', 'appVersions', 'econLedger', 'econVerify', 'ping', 'tradeList', 'tradeFeed', 'omniKeyGet', 'lookup', 'pull', 'poll', 'userList', 'updateStatus', 'passkeyChallenge', 'kvGet', 'passkeyList', 'news', 'finOverview', 'payStaff', 'payMine', 'runList', 'runGet', 'apprList', 'engineSync', 'engFleet', 'engPolicyList', 'engCmdList', 'engLogList', 'mailInit', 'mailList', 'mailGet', 'mailCounts', 'mailAdminOverview', 'mailAdminLog', 'profAdminList', 'profAdminGet', 'profConsentGet', 'profFolderList', 'profFolderGet']);
-const badge = x => ({ p: green('public '), u: dim('signed-in'), a: amber('admin  '), r: cyan('role   ') }[x] || '');
-const EX = { price: ['price BTC NVDA EUR/USD SCOM.NR'], watch: ['watch', 'watch BTC ETH'], news: ['news 20'], calc: ['calc 83000*0.015'], 'pf add': ['pf add BTC 0.5 60000'], 'pf rm': ['pf rm BTC'], note: ['note review SOL entry on Friday'], 'journal long': ['journal long BTC 0.1 83000 81000 90000 5'], 'journal short': ['journal short ETH 2 3200'], 'journal close': ['journal close T1abc 84250'], api: ['api userList', 'api econMine', "api mailList '{\"folder\":\"inbox\"}'"], actions: ['actions mail', 'actions admin', 'actions payroll'], login: ['login   → staff code → role dropdown → PIN'], help: ['help modules', 'help kian', 'help actions mail', 'help search payroll', 'journal --help'] };
-const actName = x => cyan(x.n);
-
-function helpAct(x) {
-  const mod = MODS.find(m => m.id === x.m);
-  console.log('\n' + box([bold(cyan(x.n)) + '   ' + badge(x.x) + '  ' + (RO.has(x.n) ? green('read-only') : amber('may write')), x.d, dim('module: ') + (mod ? mod.n : x.m), dim('run:    ') + 'api ' + x.n + (RO.has(x.n) ? '' : " '{\"key\":\"value\"}'")], { title: 'ACTION' }));
-  console.log(dim('  Parameters mirror the web app. The server is the final authority on access and will refuse with a clear reason.\n'));
-}
-function helpMod(m) {
-  const acts = ACT.filter(a => a.m === m.id), L = [];
-  m.d.forEach(t => wrap(t, termW() - 12).forEach(x => L.push(x)));
-  L.push('', dim('who   ') + m.who, dim('cli   ') + cyan(m.cli));
-  console.log('\n' + box(L, { title: m.n.toUpperCase() }));
-  if (acts.length) { console.log('\n  ' + grad('▌ BACKEND ACTIONS') + dim('  ' + acts.length + ' · call any with  api <action>')); table(['ACTION', 'ACCESS', 'MODE', 'WHAT IT DOES'], acts.map(a => [actName(a), badge(a.x), RO.has(a.n) ? green('read ') : amber('write'), a.d])); }
-  console.log();
-}
-function helpModules() {
-  console.log('\n  ' + grad('▌ EVERY PART OF THE SYSTEM') + dim('  help <module> for details'));
-  table(['MODULE', 'ACTIONS', 'WHAT IT IS'], MODS.map(m => [bold(cyan(m.id)), rpad(ACT.filter(a => a.m === m.id).length || '-', 5), bold(m.n) + dim(' — ' + m.who)]));
-  console.log('\n  ' + dim('Total backend actions: ') + bold(ACT.length) + dim('   access: ') + green('public') + dim(' no sign-in · ') + dim('signed-in') + dim(' · ') + amber('admin') + dim(' CEO/Admin · ') + cyan('role') + dim(' gated by role\n'));
-}
-function helpActions(f) {
-  f = (f || '').toLowerCase().trim();
-  const KW = { admin: a => a.x === 'a', public: a => a.x === 'p', role: a => a.x === 'r', read: a => RO.has(a.n), write: a => !RO.has(a.n) };
-  const lst = ACT.filter(a => !f || (KW[f] ? KW[f](a) : (a.m === f || a.n.toLowerCase().includes(f) || a.d.toLowerCase().includes(f))));
-  if (!lst.length) return console.log(red('  no actions match "' + f + '"') + dim('  (modules: ' + MODS.map(m => m.id).join(', ') + ')'));
-  console.log('\n  ' + grad('▌ BACKEND ACTIONS') + dim('  ' + lst.length + (f ? ' matching "' + f + '"' : ' total') + ' · run with  api <action> [\'{json}\']'));
-  [...new Set(lst.map(a => a.m))].forEach(m => { const mm = MODS.find(x => x.id === m); console.log('\n  ' + bold(cyan((mm ? mm.n : m).toUpperCase()))); lst.filter(a => a.m === m).forEach(a => console.log('    ' + pad(actName(a), 30) + badge(a.x) + ' ' + (RO.has(a.n) ? green('r') : amber('w')) + '  ' + dim(clip(a.d, termW() - 52)))); });
-  console.log('\n  ' + dim('r = read-only · w = may write (server takes its write lock) · access is a guide; the server decides.') + '\n');
-}
-function helpRoles() {
-  console.log('\n  ' + grad('▌ ROLES & PERMISSIONS')); table(['ROLE', 'CAN DO'], ROLES_H.map(r => [bold(cyan(r[0])), r[1]]));
-  console.log('\n  ' + dim('A person can hold several roles (e.g. CEO, Admin, Manager) — you pick one when you sign in.\n'));
-}
-function helpFiles() {
-  console.log('\n' + box([bold('~/.asax/session.json') + dim('   sign-in token (private, mode 600)'), bold('~/.asax/device.json') + dim('    this terminal\'s stable device id (Sentinel)'), bold('~/.asax/config.json') + dim('    watchlists, feeds, refreshSec — edit freely'), bold('~/.asax/portfolio.json') + dim('  your local positions'), bold('~/.asax/notes.txt') + dim('       your notes')], { title: 'FILES' }));
-  console.log('\n' + box([bold('ASAX_DB_URL') + dim('  point the terminal at another backend'), bold('NO_COLOR') + dim('     plain output (also automatic when piped)'), bold('FORCE_COLOR') + dim('   keep colour when piped'), bold('COLORTERM=truecolor') + dim('  enables the gradient theme'), bold('ASAX_BIN') + dim('      install folder used by the installer')], { title: 'ENVIRONMENT' }));
-  console.log('\n' + box([bold('Menu    ') + dim('↑↓ move · → / Enter open or run · ← back · : shell · h help · q quit'), bold('Dropdown') + dim('type to filter · ↑↓ · PgUp/PgDn · Enter · Esc'), bold('Shell   ') + dim('Tab completes · ↑ history · <command> --help · Ctrl-C stops watch')], { title: 'KEYS' }) + '\n');
-}
-function helpSearch(t) {
-  t = (t || '').toLowerCase(); if (!t) return console.log(red('  usage: help search <text>'));
-  const c = ENTRIES.filter(e => (e.run + ' ' + e.d + ' ' + e.g).toLowerCase().includes(t)), a = ACT.filter(x => (x.n + ' ' + x.d + ' ' + x.m).toLowerCase().includes(t)), m = MODS.filter(x => (x.id + ' ' + x.n + ' ' + x.d.join(' ')).toLowerCase().includes(t));
-  if (!c.length && !a.length && !m.length) return console.log(dim('  nothing found for "' + t + '"'));
-  console.log('\n  ' + grad('▌ SEARCH') + dim('  "' + t + '"'));
-  if (c.length) { console.log('\n  ' + bold('Commands')); c.forEach(e => console.log('    ' + pad(cyan(e.u), 44) + dim(clip(e.d, termW() - 52)))); }
-  if (m.length) { console.log('\n  ' + bold('Modules')); m.forEach(x => console.log('    ' + pad(cyan(x.id), 14) + dim(x.n))); }
-  if (a.length) { console.log('\n  ' + bold('Backend actions')); a.slice(0, 25).forEach(x => console.log('    ' + pad(actName(x), 28) + dim(clip(x.d, termW() - 40)))); if (a.length > 25) console.log(dim('    … ' + (a.length - 25) + ' more — help actions ' + t)); }
-  console.log();
-}
-function helpOverview() {
-  const W = termW();
-  console.log(); logo().forEach(l => console.log('  ' + l));
-  console.log('  ' + bold('FINANCE') + dim(' terminal v' + VERSION + ' · complete help\n'));
-  GROUPS.forEach(g => {
-    console.log('  ' + grad('▌ ' + g.toUpperCase()) + dim('  ' + GROUP_D[g]));
-    ENTRIES.filter(e => e.g === g).forEach(e => console.log('    ' + pad(cyan(e.u), 52) + dim(clip(e.d, W - 62)) + lock(e)));
-    console.log();
-  });
-  console.log('  ' + grad('▌ THE WHOLE SYSTEM') + dim('  ' + MODS.length + ' modules · ' + ACT.length + ' backend actions · all reachable from here'));
-  MODS.forEach(m => console.log('    ' + pad(cyan(m.id), 12) + dim(clip(m.n + ' — ' + m.who, W - 20))));
-  console.log('\n' + box([bold('help modules') + dim('          every part of the system'), bold('help <module>') + dim('         e.g. help kian · help payroll · help mail'), bold('help <command>') + dim('        usage + examples, e.g. help journal long'), bold('help actions [text]') + dim('   all ' + ACT.length + ' backend actions (try: actions admin)'), bold('help roles') + dim('            who can do what'), bold('help files') + dim('            config, env vars, key bindings'), bold('help search <text>') + dim('    find anything'), bold('explore') + dim('               browse it all in a dropdown'), dim('[login] = needs sign-in · <command> --help also works · Tab completes')], { title: 'MORE HELP' }) + '\n');
-}
-function helpCmd(q) {
-  const m = ENTRIES.filter(e => e.run === q || e.run.split(' ')[0] === q);
-  m.forEach(e => {
-    const L = [bold(cyan(e.u)) + lock(e), e.d, dim('group: ' + e.g)];
-    (EX[e.run] || []).forEach((x, i) => L.push(i ? '        ' + green(x) : dim('try:   ') + green(x)));
-    console.log('\n' + box(L, { title: 'COMMAND' }));
-  });
-  return m.length;
-}
-C.help = C.man = async a => {
-  a = a || []; const q = a.join(' ').toLowerCase().trim(), t = (a[0] || '').toLowerCase();
-  if (!q) return helpOverview();
-  if (t === 'modules' || t === 'system') return helpModules();
-  if (t === 'actions') return helpActions(a.slice(1).join(' '));
-  if (t === 'roles') return helpRoles();
-  if (t === 'files' || t === 'env' || t === 'keys') return helpFiles();
-  if (t === 'search') return helpSearch(a.slice(1).join(' '));
-  if (t === 'all') { helpOverview(); helpModules(); MODS.forEach(helpMod); return helpRoles(); }
-  const n = helpCmd(q), mod = MODS.find(x => x.id === q || x.n.toLowerCase() === q), act = ACT.find(x => x.n.toLowerCase() === q);
-  if (mod) helpMod(mod); if (act) helpAct(act);
-  if (!n && !mod && !act) {
-    const names = [...new Set(ENTRIES.map(e => e.run.split(' ')[0]).concat(MODS.map(x => x.id), ACT.map(x => x.n)))].filter(k => k.toLowerCase().startsWith(q.slice(0, 3)));
-    console.log(red('  ' + q + ': no such command, module or action') + dim('  — try: help search ' + q) + (names.length ? dim('\n  did you mean: ') + names.slice(0, 8).map(cyan).join(dim(', ')) : ''));
-  }
-};
-C.explore = async () => {
-  if (!TTY) return helpOverview();
-  const opts = [].concat(
-    ENTRIES.map(e => ({ label: e.run, value: ['c', e.run], desc: e.d })),
-    MODS.map(m => ({ label: '◆ ' + m.id, value: ['m', m.id], desc: m.n + ' — module' })),
-    ACT.map(x => ({ label: x.n, value: ['a', x.n], desc: '[' + x.m + '] ' + x.d })));
-  const v = await choose('Explore commands, modules & actions', opts, { rows: 11 });
-  if (v) { console.log(); await C.help(v[0] === 'c' ? v[1].split(' ') : [v[1]]); }
-};
-C.ping = async () => { const t0 = Date.now(); const r = await api('ping', {}); console.log(green('  ● online') + dim('  ASAX Cloud answered in ') + bold((Date.now() - t0) + ' ms') + dim('  ' + JSON.stringify(r).slice(0, 80))); };
-const UPDATE_URL = process.env.ASAX_UPDATE_URL || 'https://finance.asax.co.ke/asax.js';
-const remoteVer = async (ms) => {
-  const r = await fetch(UPDATE_URL + '?t=' + Date.now(), { headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache', 'User-Agent': 'ASAX-CLI/' + VERSION }, signal: AbortSignal.timeout(ms || 8000) });
-  if (!r.ok) throw new Error('server answered HTTP ' + r.status);
-  const src = await r.text(), m = /const VERSION = '([0-9.]+)'/.exec(src);
-  if (!m || !/^#!\/usr\/bin\/env node/.test(src)) throw new Error('that URL did not return a valid asax.js (hosting or cache served something else)');
-  try { new (require('vm').Script)(src.replace(/^#!.*/, '')); } catch (e) { throw new Error('server copy of asax.js has a syntax error — not installing it (' + e.message + ')'); }
-  const b = /BUILD = '([^']*)'/.exec(src);
-  return { v: m[1], b: b ? b[1] : '', src, sha: sha(src) };
-};
-const sha = t => require('crypto').createHash('sha256').update(t).digest('hex');
-const localSha = () => { try { return sha(fs.readFileSync(__filename, 'utf8')); } catch (e) { return ''; } };
-/* an update is ANY different file on the server that is not older: newer version, or same version with different content */
-const isUpd = r => newer(r.v, VERSION) || (r.v === VERSION && r.sha !== localSha() && String(r.b) >= String(BUILD));
-function install(r) {
-  const tmp = __filename + '.new';
-  try { fs.writeFileSync(tmp, r.src, { mode: 0o755 }); fs.renameSync(tmp, __filename); }
-  catch (e) { try { fs.rmSync(tmp, { force: true }); } catch (_) {} throw new Error('cannot write ' + __filename + ' (' + e.code + ') — re-run the installer: curl -fsSL https://finance.asax.co.ke/cli | bash'); }
-  writeJSON(F.upd, { t: Date.now(), v: r.v, sha: r.sha });
-}
-/* on every launch (at most every 15 min): fetch the live asax.js, install it if different, and restart on it so the latest code is always what runs */
-async function autoUpdate(args) {
-  if (process.env.ASAX_NO_AUTOUPDATE || process.env.ASAX_UPDATED) return;
-  if (['update', 'version', 'ver', '-v', '--version', 'help', '-h', '--help'].includes((args[0] || '').toLowerCase())) return;
-  const c = readJSON(F.upd, null); if (c && c.sha === localSha() && Date.now() - c.t < 15 * 60e3) return;
-  let r; try { r = await remoteVer(3500); } catch (e) { return; }
-  if (!isUpd(r)) { writeJSON(F.upd, { t: Date.now(), v: r.v, sha: localSha() }); return; }
-  try { install(r); } catch (e) { console.log(amber('  ! update found (v' + r.v + ') but ' + e.message)); return; }
-  console.log(green('  ⬆ updated v' + VERSION + ' → v' + r.v) + dim(' — restarting on the latest asax.js'));
-  const x = require('child_process').spawnSync(process.execPath, [__filename].concat(args), { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) });
-  process.exit(x.status == null ? 0 : x.status);
-}
-const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-let UPD = null;
-function checkUpdateBg() {      // quiet background check, at most every 12h
-  const c = readJSON(F.upd, null);
-  if (c && Date.now() - c.t < 15 * 60e3 && c.sha) { if (newer(c.v, VERSION)) UPD = c.v; return; }
-  remoteVer().then(r => { writeJSON(F.upd, { t: Date.now(), v: r.v, sha: r.sha }); if (isUpd(r)) UPD = r.v; }).catch(() => {});
-}
-C.version = C.ver = async () => {
-  console.log(); logo().forEach(l => console.log('  ' + l));
-  console.log(box([bold('ASAX CLI v' + VERSION) + dim('   build ' + BUILD), dim('file    ') + __filename, dim('node    ') + process.version, dim('source  ') + UPDATE_URL], { title: 'VERSION' }));
-  try {
-    const r = await spin('Checking the server for the latest version', remoteVer());
-    writeJSON(F.upd, { t: Date.now(), v: r.v, sha: r.sha });
-    if (isUpd(r)) console.log('\n  ' + amber('⬆ ' + (newer(r.v, VERSION) ? 'v' + r.v : 'a changed build of v' + r.v) + ' is available') + dim(' — run: ') + bold('asax update'));
-    else if (r.v === VERSION) console.log('\n  ' + green('✔ you are on the latest version (v' + VERSION + ')'));
-    else console.log('\n  ' + amber('! the server still serves v' + r.v) + dim(' — your newer file is not live there yet (not uploaded, or cached). Re-upload asax.js, then run: asax update'));
-  } catch (e) { console.log('\n  ' + dim('could not check for updates: ' + e.message)); }
-  console.log();
-};
-C.update = async a => {
-  const force = (a || []).includes('--force');
-  const r = await spin('Downloading the latest asax.js', remoteVer());
-  if (!force && !isUpd(r)) { console.log(r.v === VERSION ? green('  ✔ already on the latest (v' + VERSION + ')') : amber('  server copy is v' + r.v + ', older than your v' + VERSION + ' — nothing changed') + dim(' (update --force to reinstall it anyway)')); return; }
-  install(r);
-  console.log(green('  ✔ updated v' + VERSION + ' → v' + r.v) + dim('   (' + r.sha.slice(0, 8) + ')'));
-  if (process.stdout.isTTY && !process.env.ASAX_UPDATED) { console.log(dim('  restarting on the new version…\n')); const x = require('child_process').spawnSync(process.execPath, [__filename, 'version'], { stdio: 'inherit', env: Object.assign({}, process.env, { ASAX_UPDATED: '1' }) }); }
-};
-C.features = async () => welcome();
-C.menu = async () => console.log(dim('Menu opens from the interactive terminal: run  asax  (no arguments)'));
-
-function welcome() {
-  const s = sess(), u = (s && s.user) || {}, admin = /^(ceo|admin)$/i.test(u.role || '');
-  console.log(); logo().forEach(l => console.log('  ' + l));
-  console.log(box([s ? green('●') + ' Welcome, ' + bold(u.name || u.code || '') + dim(u.role ? '  ·  ' + u.role : '') : amber('○') + ' Guest mode — markets work now, sign in to unlock your account'], { title: 'ASAX FINANCE' }));
-  console.log('\n  ' + bold('WHAT YOU CAN DO') + '\n');
-  const line = (k, t, c) => console.log('  ' + grad('◆ ') + bold(pad(k, 11)) + pad(dim(t), 54) + cyan(c));
-  line('Markets', 'live crypto, forex, stocks, indices, NSE', 'markets · watch · price · news');
-  line('Portfolio', 'positions with live P/L, quick notes', 'pf · note');
-  line('Trading', 'OMNI journal, win-rate, open / close', 'journal · journal long|short|close');
-  line('Kian', 'balance, check-in, stakes, company fund', 'kian · checkin · company');
-  line('Payroll', 'payslips; finance overview by role', 'payslips · wallet');
-  line('Everything', ACT.length + ' backend actions across ' + MODS.length + ' modules', 'api · explore · help modules');
-  if (admin) line('Admin', 'staff, devices, fleet, mail, versions', 'api userList · secAdminList · engFleet');
-  console.log('\n  ' + dim('Type ') + bold('help') + dim(' for everything, ') + bold('explore') + dim(' for a dropdown of it all, ') + bold('menu') + dim(' for the arrow-key menu.\n'));
+  await sleep(full ? 260 : 120);
 }
 
-/* ---------- arrow-key menu ---------- */
-let TICK = null, TICKFAIL = false, SPIN = 0;
-async function loadTicker(cb) {
-  try {
-    const [c, f] = await Promise.all([cryptoQuotes(['BTC', 'ETH']), forexQuotes()]);
-    TICK = c.map(x => bold(x.sym) + ' ' + num(x.price, 0) + ' ' + pct(x.chg)).join('   ') + '   ' + bold('USD/KES') + ' ' + num(f.find(x => x.sym === 'USD/KES').price);
-  } catch (e) { TICKFAIL = true; }
-  cb();
-}
-function waitKey(msg) {
-  return new Promise(res => { process.stdout.write(dim(msg)); process.stdin.setRawMode(true); process.stdin.resume(); process.stdin.once('keypress', () => res()); });
-}
-function menu() {
-  return new Promise(resolve => {
-    const open = { Markets: true }; let cur = 0, top = 0, busy = false;
-    const rows = () => { const r = []; GROUPS.forEach(g => { r.push({ t: 'g', g }); if (open[g]) ENTRIES.filter(e => e.g === g).forEach(e => r.push({ t: 'i', e, g })); }); return r; };
-    const draw = () => {
-      const W = Math.max(64, Math.min(process.stdout.columns || 80, 104)), H = process.stdout.rows || 30;
-      const s = sess(), u = (s && s.user) || {}, R = rows(); cur = Math.max(0, Math.min(cur, R.length - 1));
-      const tick = TICK || (TICKFAIL ? dim('market ticker offline') : grad(FR[SPIN % FR.length]) + dim(' loading market ticker ') + shimmer(SPIN));
-      const lg = logo();
-      const head = ['', '  ' + lg[0] + '  ' + bold('FINANCE') + dim('  terminal v' + VERSION),
-        '  ' + lg[1] + '  ' + dim('powered by ') + grad('ASAX CLOUD'),
-        '  ' + (s ? green('● ') + bold(u.name || u.code || 'signed in') + dim(u.role ? ' · ' + u.role : '') : amber('○ guest') + dim('  — open ASAX Cloud → login')) + dim('   ' + new Date().toLocaleTimeString('en-GB')) + (UPD ? '   ' + amber('⬆ v' + UPD + ' available · run: update') : ''),
-        '  ' + tick, dim('  ╶' + '─'.repeat(W - 4) + '╴')];
-      const sel = R[cur], n = g => ENTRIES.filter(e => e.g === g).length;
-      const info = sel.t === 'g' ? ['  ' + bold(sel.g) + dim(' — ' + GROUP_D[sel.g] + ' · ' + n(sel.g) + ' commands'), '  ' + dim(open[sel.g] ? '← collapse' : '→ expand')]
-        : ['  ' + bold(cyan(sel.e.u)) + lock(sel.e), '  ' + sel.e.d + dim(sel.e.ask ? '   (will ask for details)' : '')];
-      const key = (k, t) => bold(k) + dim(' ' + t);
-      const foot = [dim('  ╶' + '─'.repeat(W - 4) + '╴'), info[0], info[1], '  ' + [key('↑↓', 'move'), key('→/Enter', 'open·run'), key('←', 'back'), key(':', 'shell'), key('h', 'help'), key('q', 'quit')].join(dim('  ·  '))];
-      const vis = Math.max(4, H - head.length - foot.length - 1);
-      if (cur < top) top = cur; if (cur >= top + vis) top = cur - vis + 1;
-      const tl = Math.max(1, Math.round(vis * vis / R.length)), ts = Math.floor(top / Math.max(1, R.length) * vis);
-      const bar = i => R.length <= vis ? ' ' : (i >= ts && i < ts + tl ? cyan('█') : dim('│'));
-      const body = R.slice(top, top + vis).map((r, i) => {
-        const on = top + i === cur;
-        if (r.t === 'g') { const t = ` ${open[r.g] ? '▾' : '▸'} ${r.g.toUpperCase()}  (${n(r.g)})  ${GROUP_D[r.g]}`; return (on ? inv(pad(tr(t, W - 3), W - 3)) : grad(tr(` ${open[r.g] ? '▾' : '▸'} ${r.g.toUpperCase()}`, 30)) + dim(`  (${n(r.g)})  ${GROUP_D[r.g]}`)) + ' ' + bar(i); }
-        const lk = r.e.auth && !sess() ? ' [login]' : '', t = '     ' + pad(tr(r.e.u, 34), 36) + tr(r.e.d, W - 48) + lk;
-        return (on ? inv(pad(tr(t, W - 3), W - 3)) : '     ' + pad(bold(tr(r.e.u, 34)), 36) + dim(tr(r.e.d, W - 48)) + amber(lk)) + ' ' + bar(i);
-      });
-      while (body.length < vis) body.push('');
-      process.stdout.write('\x1b[?25l\x1b[H' + head.concat(body, foot).map(l => l + '\x1b[K').join('\n') + '\x1b[J');
+/* ---------- command ---------- */
+C.terminal = C.term = C.tui = C.live = C.t = async a => {
+  if (!TTY) throw new Error('the live terminal needs an interactive window — try: asax markets');
+  const inp = process.stdin, out = process.stdout; TS = newState();
+  ['crypto', 'stocks', 'indices', 'nse'].forEach(k => { TG[k] = (cfg[k] || []).map(x => String(x).toUpperCase()); }); TG.forex = FXN.slice();
+  const saved = inp.listeners('keypress'); saved.forEach(l => inp.removeListener('keypress', l));
+  readline.emitKeypressEvents(inp);
+  const wasRaw = inp.isRaw, wasPaused = inp.isPaused(); inp.setRawMode(true); inp.resume();
+  out.write('\x1b[?1049h\x1b[?25l\x1b[2J'); ALT = true;
+  return new Promise(async resolve => {
+    let iv = null, leaving = false;
+    const onResize = () => { TS.pl = []; out.write('\x1b[2J'); };
+    TS.quit = (err) => {
+      if (leaving) return; leaving = true; TS.dead = true; clearInterval(iv); TS.ivs.forEach(clearInterval);
+      inp.removeListener('keypress', onTermKey); out.removeListener('resize', onResize);
+      saved.forEach(l => inp.on('keypress', l)); try { inp.setRawMode(!!wasRaw); } catch (e) {} if (wasPaused) inp.pause();
+      out.write('\x1b[?25h\x1b[?1049l'); ALT = false;
+      if (err) console.log(red('  ✖ terminal stopped: ') + (err.stack || err.message));
+      resolve();
     };
-    const ti = setInterval(() => { if (!busy && !TICK && !TICKFAIL) { SPIN++; draw(); } }, 120);
-    const leave = v => {
-      clearInterval(ti); process.stdin.removeListener('keypress', onKey); process.stdout.removeListener('resize', draw);
-      process.stdin.setRawMode(false); process.stdin.pause(); process.stdout.write('\x1b[?25h\x1b[2J\x1b[H'); resolve(v);
-    };
-    const back = () => { busy = false; process.stdin.on('keypress', onKey); process.stdin.setRawMode(true); process.stdin.resume(); process.stdout.write('\x1b[2J'); draw(); };
-    const exec = async e => {
-      busy = true; process.stdin.removeListener('keypress', onKey); process.stdin.setRawMode(false); process.stdout.write('\x1b[?25h\x1b[2J\x1b[H');
-      try {
-        console.log('\n  ' + grad('▌ ' + e.run.toUpperCase()) + dim('  ' + e.d) + '\n');
-        if (e.auth && !sess()) { console.log(amber('  This needs a sign-in first.\n')); await run('login'); }
-        if (!e.auth || sess()) {
-          let line = e.run;
-          if (e.ask) { const v = await ask(cyan('  ' + e.ask) + dim(' › ')); if (!v && e.req) { console.log(dim('  cancelled')); line = null; } else line += ' ' + v; }
-          if (line === 'exit') return leave('quit');
-          if (line === 'menu') return back();
-          if (line) await run(line);
-        }
-      } catch (err) { console.log(red('  ✖ ' + err.message)); }
-      console.log(); await waitKey('  press any key to return to the menu…');
-      back();
-    };
-    const onKey = (str, key) => {
-      if (busy || !key) return;
-      const R = rows(), it = R[cur];
-      if ((key.ctrl && key.name === 'c') || str === 'q') return leave('quit');
-      if (key.name === 'escape' || str === ':' || str === '/') return leave('shell');
-      if (key.name === 'up' || str === 'k') cur = (cur - 1 + R.length) % R.length;
-      else if (key.name === 'down' || str === 'j') cur = (cur + 1) % R.length;
-      else if (key.name === 'home') cur = 0;
-      else if (key.name === 'end') cur = R.length - 1;
-      else if (key.name === 'pageup') cur = Math.max(0, cur - 8);
-      else if (key.name === 'pagedown') cur = Math.min(R.length - 1, cur + 8);
-      else if (key.name === 'right') { if (it.t === 'g') open[it.g] = true; else return exec(it.e); }
-      else if (key.name === 'return' || key.name === 'enter') { if (it.t === 'g') open[it.g] = !open[it.g]; else return exec(it.e); }
-      else if (key.name === 'left') { if (it.t === 'g') open[it.g] = false; else cur = R.findIndex(r => r.t === 'g' && r.g === it.g); }
-      else if (str === 'h' || str === '?') return exec(E('System', 'help', ''));
-      draw();
-    };
-    readline.emitKeypressEvents(process.stdin); process.stdin.setRawMode(true); process.stdin.resume();
-    process.stdin.on('keypress', onKey); process.stdout.on('resize', draw);
-    draw(); loadTicker(() => { if (!busy) draw(); });
+    try {
+      await boot(true);
+      job('crypto', Math.max(3000, (cfg.refreshSec || 5) * 1000), fCrypto); job('trend', 90000, fCryptoSpark);
+      job('stocks', 15000, () => fYahoo('stocks')); job('indices', 15000, () => fYahoo('indices')); job('nse', 20000, () => fYahoo('nse')); job('forex', 20000, fForex);
+      job('fng', 300000, fFng); job('news', 180000, fNews); job('pf', 15000, fPf); job('kian', 60000, fKian); job('jr', 60000, fJournal);
+      if (a && a[0]) openDetail(a[0]); else setView(1);
+      out.write('\x1b[2J'); out.on('resize', onResize); inp.on('keypress', onTermKey);
+      iv = setInterval(() => {
+        if (TS.dead) return; TS.tick++;
+        try { if (TS.view === 8) detTick(); const L = frame; const rows = L(); let s = ''; for (let i = 0; i < rows.length; i++) if (rows[i] !== TS.pl[i]) s += '\x1b[' + (i + 1) + ';1H' + rows[i] + '\x1b[K'; TS.pl = rows; if (s) out.write(s); } catch (e) { TS.quit(e); }
+      }, 90);
+    } catch (e) { TS.quit(e); }
   });
-}
-
-/* ---------- normal command shell ---------- */
-async function run(line) {
-  const parts = (line.match(/'[^']*'|"[^"]*"|\S+/g) || []).map(x => x.replace(/^(['"])(.*)\1$/, '$2'));
-  if (!parts.length) return;
-  const cmd = parts[0].toLowerCase(), fn = C[cmd];
-  if (!fn) { const sg = Object.keys(C).filter(k => k.startsWith(cmd.slice(0, 2))).slice(0, 5); return console.log(red('  ✖ ' + cmd + ': command not found') + (sg.length ? dim('  did you mean: ') + sg.map(cyan).join(dim(', ')) : '') + dim('  (type help)')); }
-  if (parts.slice(1).some(x => x === '--help' || x === '-h')) return C.help([[cmd].concat(parts.slice(1).filter(x => x !== '--help' && x !== '-h' && !x.startsWith('-')))[0]]);
-  try { await fn(parts.slice(1)); } catch (e) { console.log(red('  ✖ ') + e.message); process.exitCode = 1; }
-}
-function shell() {
-  return new Promise(res => {
-    const s = sess(), who = (s && s.user && (s.user.name || s.user.code) || 'guest').toString().split(' ')[0].toLowerCase();
-    console.log(); logo().forEach(l => console.log('  ' + l));
-    console.log('  ' + bold('FINANCE') + dim(' shell v' + VERSION + ' — ') + bold('menu') + dim(' arrow-key menu · ') + bold('explore') + dim(' dropdown · ') + bold('help') + dim(' everything') + (UPD ? '\n  ' + amber('⬆ v' + UPD + ' available') + dim(' — type ') + bold('update') : '') + '\n');
-    const names = [...new Set(ENTRIES.map(e => e.run.split(' ')[0]).concat(Object.keys(C), ['modules', 'roles', 'files', 'search'].map(x => 'help ' + x)))].sort();
-    rl = readline.createInterface({ input: process.stdin, output: process.stdout, completer: l => { const h = names.filter(k => k.startsWith(l)); return [h.length ? h : names, l]; }, historySize: 500 });
-    let done = false; const fin = v => { if (done) return; done = true; const r = rl; rl = null; r.close(); res(v); };
-    const prompt = () => rl && rl.setPrompt((s ? green('●') : amber('○')) + ' ' + bold(who) + dim('@') + grad('asax') + dim(':') + cyan('~') + dim(' ❯ '));
-    prompt(); rl.prompt();
-    rl.on('line', async l => {
-      const t = l.trim().toLowerCase();
-      if (t === 'menu') return fin('menu');
-      if (['exit', 'quit', 'q'].includes(t)) return fin('quit');
-      rl.pause(); await run(l.trim()); if (!rl) return; rl.resume(); prompt(); rl.prompt();
-    });
-    rl.on('close', () => fin('quit'));
-  });
-}
-async function interactive() {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) return C.help([]);
-  checkUpdateBg(); let mode = 'menu';
-  for (;;) { const r = mode === 'menu' ? await menu() : await shell(); if (r === 'quit') break; mode = r; }
-  process.exit(0);
-}
-(async () => {
-  const args = process.argv.slice(2);
-  await autoUpdate(args);
-  if (!args.length || args[0] === 'menu') return interactive();
-  if (['-v', '--version'].includes(args[0])) return console.log('ASAX CLI v' + VERSION + ' (build ' + BUILD + ') · ' + __filename);
-  if (['-h', '--help'].includes(args[0])) return C.help([]);
-  await run(args.map(x => /\s/.test(x) ? JSON.stringify(x) : x).join(' '));
-})();
+};
+process.on('exit', () => { if (ALT) { try { process.stdout.write('\x1b[?25h\x1b[?1049l'); } catch (e) {} } });
