@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-/* ASAX FINANCE terminal client v2 — powered by ASAX CLOUD
+/* ASAX FINANCE terminal client v2.3 — powered by ASAX CLOUD
    Zero dependencies. Needs Node 18+ (built-in fetch).
    Install:  curl -fsSL https://finance.asax.co.ke/cli | bash
 */
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.2.1', BUILD = '2026-11-13';
+const VERSION = '2.3.0', BUILD = '2026-12-17';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -15,7 +15,9 @@ fs.mkdirSync(DIR, { recursive: true }); F.upd = path.join(DIR, 'update.json');
 /* ---------- tiny helpers ---------- */
 const NC = process.env.FORCE_COLOR ? false : (!process.stdout.isTTY || process.env.NO_COLOR);
 const c = (n, s) => NC ? String(s) : `\x1b[${n}m${s}\x1b[0m`;
-const green = s => c(32, s), red = s => c(31, s), dim = s => c(90, s), cyan = s => c(36, s), amber = s => c(33, s), bold = s => c(1, s);
+const TC0 = !NC && /truecolor|24bit/i.test(process.env.COLORTERM || '');   // ASAX ACCOUNT palette: silver · mint · soft red · amber
+const rgbc = (r, g, b, n) => s => NC ? String(s) : TC0 ? `\x1b[38;2;${r};${g};${b}m${s}\x1b[0m` : c(n, s);
+const green = rgbc(155, 230, 180, 32), red = rgbc(255, 138, 138, 31), dim = s => c(90, s), cyan = rgbc(176, 188, 226, 36), amber = rgbc(255, 217, 138, 33), bold = s => c(1, s);
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
 const writeJSON = (f, v, mode) => fs.writeFileSync(f, JSON.stringify(v, null, 2), { mode: mode || 0o644 });
 const cfg = Object.assign({
@@ -37,7 +39,7 @@ const strip = s => String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 const vlen = s => strip(s).length;
 const TTY = !!(process.stdout.isTTY && process.stdin.isTTY);
 const TRUE = !NC && /truecolor|24bit/i.test(process.env.COLORTERM || '');
-const BA = [56, 189, 248], BB = [168, 85, 247];
+const BA = [244, 246, 251], BB = [155, 230, 180];   // lumen silver → ASAX mint
 const fg = (rgb, s) => NC ? String(s) : TRUE ? `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${s}\x1b[0m` : cyan(s);
 const grad = (s, a = BA, b = BB) => {
   if (!TRUE) return bold(cyan(s));
@@ -324,6 +326,244 @@ C.note = async a => { if (!a.length) throw new Error('usage: note <text>'); fs.a
 C.notes = async () => console.log(fs.existsSync(F.notes) ? fs.readFileSync(F.notes, 'utf8') : dim('No notes'));
 C.config = async () => console.log(F.cfg + '\n' + JSON.stringify(cfg, null, 2));
 
+
+/* ---------- ASAX TERMINAL: full-screen live market dashboard (v2.3) ---------- */
+const FONT = { A: ['▄▀█', '█▀█'], S: ['█▀', '▄█'], X: ['▀▄▀', '█ █'], F: ['█▀▀', '█▀ '], I: ['█', '█'], N: ['█▄ █', '█ ▀█'], C: ['█▀▀', '█▄▄'], E: ['█▀▀', '██▄'], ' ': ['  ', '  '] };
+const bigText = t => [0, 1].map(r => [...t].map(ch => (FONT[ch] || FONT[' '])[r]).join(' '));
+const lerp = (i, n) => BA.map((v, k) => Math.round(v + (BB[k] - v) * (n < 2 ? 0 : i / (n - 1))));
+async function boot() {                                   // short animated intro, purely visual
+  if (!TTY || NC || process.env.ASAX_NOINTRO) return;
+  const out = process.stdout, a = bigText('ASAX'), b = bigText('FINANCE'), L = [].concat(a, [''], b), mx = Math.max(...L.map(vlen));
+  out.write('\x1b[?25l\x1b[2J\x1b[H\n\n');
+  const F = 22;
+  for (let f = 0; f <= F; f++) {
+    const vis = Math.ceil((mx + 3) * f / F);
+    out.write('\x1b[3;1H' + L.map(l => '  ' + [...l].map((ch, i) => ch === ' ' ? ' ' : i < vis - 2 ? fg(lerp(i, mx), ch) : i < vis ? fg([255, 255, 255], ch) : ' ').join('')).join('\n') + '\n');
+    await sleep(28);
+  }
+  out.write('\n');
+  for (const s of ['securing channel  ·  ASAX CLOUD', 'market engines  ·  crypto  fx  equities  NSE', 'sentinel device trust', 'terminal v' + VERSION + ' ready']) { out.write('  ' + green('◆ ') + dim(s) + '\n'); await sleep(110); }
+  await sleep(220); out.write('\x1b[?25h');
+}
+
+const SPK = '▁▂▃▄▅▆▇█';
+function spark(a, w, up) {
+  if (!a || a.length < 2 || w < 4) return '';
+  a = a.slice(-w); const mn = Math.min(...a), mx = Math.max(...a), r = (mx - mn) || 1;
+  return (up ? green : red)(a.map(v => SPK[Math.min(7, Math.floor((v - mn) / r * 7.999))]).join(''));
+}
+const flashC = (s, d) => NC ? s : (d > 0 ? '\x1b[30;42m' : '\x1b[30;41m') + s + '\x1b[0m';
+const TM = { q: {}, fl: {}, news: [], pfq: {}, pf: null, err: {}, busy: {}, at: {}, lt: {}, tick: 0 };
+const TPAN = [['crypto', 'CRYPTO'], ['indices', 'INDICES'], ['stocks', 'EQUITIES'], ['nse', 'NSE · NAIROBI'], ['fx', 'FOREX'], ['pf', 'PORTFOLIO'], ['news', 'NEWS WIRE']];
+const SYMN = { '^GSPC': 'S&P 500', '^IXIC': 'NASDAQ', '^DJI': 'DOW' };
+const symLabel = s => SYMN[s] || String(s).replace(/\.NR$/, '');
+const tmAll = () => [].concat(TM.q.crypto || [], TM.q.indices || [], TM.q.stocks || [], TM.q.nse || [], TM.q.fx || []);
+
+async function yq(s) {                                    // price + change + intraday sparkline in one call
+  const j = await (await hget('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?interval=5m&range=1d')).json();
+  const r = j.chart.result[0], m = r.meta, cl = ((r.indicators.quote[0] || {}).close || []).filter(x => x != null), prev = m.chartPreviousClose || m.previousClose;
+  return { sym: s, price: m.regularMarketPrice, chg: prev ? (m.regularMarketPrice - prev) / prev * 100 : null, spark: cl.slice(-40) };
+}
+async function bq(s) {
+  try {
+    const [t, k] = await Promise.all([hget('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=' + s + 'USDT').then(r => r.json()), hget('https://data-api.binance.vision/api/v3/klines?symbol=' + s + 'USDT&interval=15m&limit=40').then(r => r.json())]);
+    return { sym: s, price: +t.lastPrice, chg: +t.priceChangePercent, spark: k.map(x => +x[4]) };
+  } catch (e) { return (await cryptoQuotes([s]))[0]; }
+}
+const TSECS = { crypto: [() => cfg.crypto, bq], indices: [() => cfg.indices, yq], stocks: [() => cfg.stocks, yq], nse: [() => cfg.nse, yq] };
+function tmMerge(k, list) {
+  const prev = TM.q[k] || [];
+  TM.q[k] = list.map(x => {
+    const o = prev.find(p => p.sym === x.sym);
+    if (x.price == null || isNaN(x.price)) return o || x;
+    if (o && o.price != null && x.price !== o.price) TM.fl[x.sym] = { d: x.price > o.price ? 1 : -1, t: Date.now() };
+    if (x.spark && x.spark.length > 3) x.h = x.spark.slice(); else { const h = o && o.h ? o.h.slice() : []; h.push(x.price); x.h = h.slice(-40); }
+    return x;
+  });
+}
+async function tmNews() {
+  const items = [];
+  try { (await (await hget('https://min-api.cryptocompare.com/data/v2/news/?lang=EN')).json()).Data.slice(0, 14).forEach(x => items.push({ t: x.title, s: x.source, ts: x.published_on * 1000 })); } catch (e) {}
+  for (const f of cfg.feeds) {
+    try {
+      const xml = await (await hget(f)).text();
+      [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 8).forEach(m => {
+        const t = (m[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1], d = (m[1].match(/<pubDate>(.*?)<\/pubDate>/) || [])[1];
+        if (t) items.push({ t: t.replace(/&amp;/g, '&').replace(/&#8217;/g, "'"), s: f.split('/')[2].replace('www.', ''), ts: d ? Date.parse(d) : 0 });
+      });
+    } catch (e) {}
+  }
+  return items.sort((a, b) => b.ts - a.ts).slice(0, 30);
+}
+async function tmLoad(k) {
+  if (TM.busy[k]) return; TM.busy[k] = 1;
+  try {
+    if (k === 'news') { const n = await tmNews(); if (n.length) { TM.news = n; delete TM.err.news; } else if (!TM.news.length) TM.err.news = 'no headlines (feeds unreachable)'; }
+    else if (k === 'pf') {
+      const pf = readJSON(F.pf, {}), all = tmAll(), m = {};
+      await Promise.all(Object.keys(pf).map(async s => { const f = all.find(x => x.sym === s); if (f && f.price != null) m[s] = f.price; else { try { m[s] = (await priceOne(s)).price; } catch (e) {} } }));
+      TM.pf = pf; Object.assign(TM.pfq, m);
+    } else if (k === 'fx') tmMerge('fx', await forexQuotes());
+    else { const [syms, get] = TSECS[k]; tmMerge(k, await Promise.all(syms().map(s => get(s).catch(() => ({ sym: s, price: null, chg: null }))))); }
+    TM.at[k] = Date.now();
+    if (k !== 'news') delete TM.err[k];
+  } catch (e) { TM.err[k] = String(e.message || 'error').slice(0, 40); } finally { TM.busy[k] = 0; }
+}
+
+function pbox(title, lines, w, h, foc, meta) {
+  const col = foc ? (s => fg(BA, s)) : dim, iw = w - 4, t = ' ' + title + ' ', m = meta ? ' ' + meta + ' ' : '';
+  const out = [col('╭─') + (foc ? bold(t) : dim(t)) + col('─'.repeat(Math.max(0, w - 3 - vlen(t) - vlen(m)))) + dim(m) + col('╮')];
+  for (let i = 0; i < h - 2; i++) out.push(col('│') + ' ' + pad(clip(lines[i] == null ? '' : lines[i], iw), iw) + ' ' + col('│'));
+  out.push(col('╰' + '─'.repeat(Math.max(0, w - 2)) + '╯'));
+  return out;
+}
+function tmQuoteRows(k, iw, zoom) {
+  const list = TM.q[k];
+  if (!list) return [TM.err[k] ? red('✖ ' + TM.err[k]) : dim('connecting ') + shimmer(TM.tick)];
+  const sw = Math.min(zoom ? 44 : 20, iw - 33), rows = [dim(pad('SYMBOL', 8) + ' ' + rpad('LAST', 11) + ' ' + rpad('CHG 24H', 10) + (sw >= 5 ? ' TREND' : ''))];
+  list.forEach(x => {
+    const f = TM.fl[x.sym], hot = f && Date.now() - f.t < 900, p = x.price == null ? '—' : num(x.price, x.price < 10 ? 4 : 2);
+    const up = x.chg != null ? x.chg >= 0 : (x.h && x.h.length > 1 ? x.h[x.h.length - 1] >= x.h[0] : true);
+    rows.push(pad(bold(symLabel(x.sym)), 8) + ' ' + (hot ? flashC(rpad(p, 11), f.d) : rpad(p, 11)) + ' ' + rpad(pct(x.chg), 10) + (sw >= 5 ? ' ' + spark(x.h, sw, up) : ''));
+  });
+  if (TM.err[k]) rows.push(red('✖ ' + TM.err[k]));
+  return rows;
+}
+function tmPfRows(iw) {
+  const pf = TM.pf || {}, syms = Object.keys(pf);
+  if (!syms.length) return [dim(TM.at.pf ? 'no positions yet' : 'loading '), dim('shell: ') + bold('pf add BTC 0.5 60000')];
+  const wide = iw >= 46, rows = [dim(pad('SYMBOL', 8) + ' ' + rpad('LAST', 11) + (wide ? ' ' + rpad('VALUE', 12) : '') + ' ' + rpad('P/L', 10))];
+  let tv = 0, tc = 0;
+  syms.forEach(s => {
+    const p = pf[s], px = TM.pfq[s], v = (px || 0) * p.qty, cst = p.cost * p.qty; tv += v; tc += cst;
+    rows.push(pad(bold(s), 8) + ' ' + rpad(px == null ? '—' : num(px, px < 10 ? 4 : 2), 11) + (wide ? ' ' + rpad(num(v), 12) : '') + ' ' + rpad(px == null ? dim('-') : pct(cst ? (v - cst) / cst * 100 : null), 10));
+  });
+  rows.push(dim('─'.repeat(Math.min(iw, 44))));
+  rows.push(pad(bold('TOTAL'), 8) + ' ' + rpad(' ', 11) + (wide ? ' ' + rpad(bold(num(tv)), 12) : '') + ' ' + rpad(pct(tc ? (tv - tc) / tc * 100 : null), 10));
+  return rows;
+}
+function tmNewsRows(n) {
+  if (!TM.news.length) return [TM.err.news ? red('✖ ' + TM.err.news) : dim('tuning the wire ') + shimmer(TM.tick)];
+  return TM.news.slice(0, Math.max(1, n)).map(x => dim(x.ts ? new Date(x.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '--:--') + ' ' + fg(BB, '◆') + ' ' + bold(x.t) + dim('  · ' + x.s));
+}
+function tmPanel(i, w, h, foc, zoom) {
+  const k = TPAN[i][0], iw = w - 4;
+  const rows = k === 'news' ? tmNewsRows(h - 2) : k === 'pf' ? tmPfRows(iw) : tmQuoteRows(k, iw, zoom);
+  const meta = (TM.busy[k] ? FR[TM.tick % FR.length] + ' ' : '') + (TM.at[k] ? new Date(TM.at[k]).toLocaleTimeString('en-GB') : '');
+  return pbox((i + 1) + ' ' + TPAN[i][1], rows, w, h, foc, meta);
+}
+const tmNat = j => {
+  const k = TPAN[j][0];
+  if (k === 'pf') { const n = Object.keys(TM.pf || {}).length; return n ? n + 5 : 5; }
+  return (TM.q[k] ? TM.q[k].length : k === 'fx' ? 6 : (cfg[k] || []).length || 3) + 3 + (TM.err[k] ? 1 : 0);
+};
+function marquee(segs, w, off) {
+  const total = segs.reduce((n, s) => n + s.t.length, 0);
+  if (!total) return dim(' waiting for market data ') + shimmer(TM.tick);
+  let out = '', need = w, pos = off % total;
+  while (need > 0) {
+    let acc = 0;
+    for (const s of segs) {
+      const e = acc + s.t.length;
+      if (pos < e && need > 0) { const take = s.t.slice(pos - acc, pos - acc + need); out += s.f(take); need -= take.length; pos += take.length; }
+      acc = e;
+    }
+    pos = 0;
+  }
+  return out;
+}
+function mktOpen(tz, oh, om, ch, cm) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    const m = (+p.hour % 24) * 60 + +p.minute;
+    return { t: (p.hour === '24' ? '00' : p.hour) + ':' + p.minute, open: !/^(Sat|Sun)$/.test(p.weekday) && m >= oh * 60 + om && m < ch * 60 + cm };
+  } catch (e) { return { t: '--:--', open: false }; }
+}
+function tmHead(W) {
+  const s = sess(), u = (s && s.user) || {}, d = new Date(), down = Object.keys(TM.err).filter(k => k !== 'news').length >= 5;
+  const live = down ? red('● OFFLINE') : (Math.floor(Date.now() / 600) % 2 ? green('●') : dim('●')) + ' ' + green('LIVE');
+  const left = ' ' + grad('▌ASAX FINANCE') + bold(' TERMINAL') + dim('  v' + VERSION) + (UPD ? '  ' + amber('⬆ v' + UPD) : '');
+  const right = live + dim('  │  ') + (s ? bold(u.name || u.code || 'user') + dim(u.role ? ' · ' + u.role : '') : dim('guest')) + dim('  │  ') + bold(d.toLocaleTimeString('en-GB')) + dim(' ' + d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ');
+  const l1 = left + ' '.repeat(Math.max(1, W - vlen(left) - vlen(right))) + right;
+  const segs = [];
+  tmAll().filter(x => x.price != null).forEach(x => {
+    const f = x.chg == null ? dim : x.chg >= 0 ? green : red;
+    segs.push({ t: ' ' + symLabel(x.sym) + ' ', f: bold }, { t: num(x.price, x.price < 10 ? 4 : 2), f: s => s }, { t: x.chg == null ? '' : (x.chg >= 0 ? ' ▲' : ' ▼') + Math.abs(x.chg).toFixed(2) + '%', f }, { t: '   ◆  ', f: dim });
+  });
+  const l2 = marquee(segs, W, Math.floor(Date.now() / 120));
+  const all = tmAll().filter(x => x.chg != null), up = all.filter(x => x.chg >= 0).length, dn = all.length - up, bw = 16, gu = all.length ? Math.round(up / all.length * bw) : 0;
+  const br = ' ' + dim('BREADTH ') + (all.length ? green('█'.repeat(gu)) + red('█'.repeat(bw - gu)) : dim('░'.repeat(bw))) + ' ' + green(up + '▲') + ' ' + red(dn + '▼');
+  const ms = [['NBO', 'Africa/Nairobi', 9, 0, 15, 0], ['LON', 'Europe/London', 8, 0, 16, 30], ['NYC', 'America/New_York', 9, 30, 16, 0], ['TYO', 'Asia/Tokyo', 9, 0, 15, 0]].map(m => { const o = mktOpen(m[1], m[2], m[3], m[4], m[5]); return bold(m[0]) + ' ' + dim(o.t) + ' ' + (o.open ? green('●') : dim('○')); }).join(dim('  '));
+  const l3 = W >= 96 ? br + ' '.repeat(Math.max(1, W - vlen(br) - vlen(ms) - 1)) + ms : br;
+  return [l1, l2, l3, dim('─'.repeat(W))];
+}
+function tmFoot(W, st) {
+  const key = (k, t) => bold(k) + dim(' ' + t), bad = Object.keys(TM.err).length;
+  const l = ' ' + [key('Tab', 'panel'), key('1-7', 'zoom'), key('Enter', 'zoom'), key('r', 'refresh'), key('+/-', 'speed ' + st.ref + 's'), key('?', 'help'), key('q', 'quit')].join(dim(' · '));
+  const r = bad ? amber(bad + ' feed issue' + (bad > 1 ? 's' : '') + ' ') : dim('all feeds ok ');
+  return l + ' '.repeat(Math.max(1, W - vlen(l) - vlen(r))) + r;
+}
+function tmHelp() {
+  return '\n' + box([bold('Tab / ← →') + dim('   move between panels'), bold('1-7') + dim('         zoom a panel (1 crypto … 6 portfolio, 7 news)'), bold('Enter / z') + dim('   zoom or un-zoom the selected panel'), bold('Esc') + dim('         back (un-zoom, close help, then quit)'), bold('r') + dim('           refresh every feed now'), bold('+ / -') + dim('       faster / slower refresh'), bold('q') + dim('           quit to your shell'), '', dim('Edit symbols in ~/.asax/config.json · positions: pf add <SYM> <qty> <cost>')], { title: 'ASAX TERMINAL · KEYS' });
+}
+function tmFrame(st) {
+  const W = Math.max(40, process.stdout.columns || 100), H = Math.max(10, process.stdout.rows || 30);
+  const head = tmHead(W), foot = [tmFoot(W, st)], avail = H - head.length - foot.length;
+  let body;
+  if (st.help) body = tmHelp().split('\n');
+  else if (st.zoom != null) body = tmPanel(st.zoom, W, avail, true, true);
+  else {
+    const cols = W >= 150 ? 3 : W >= 100 ? 2 : 1, ks = [0, 1, 2, 3, 4, 5]; body = [];
+    for (let i = 0; i < ks.length; i += cols) {
+      const grp = ks.slice(i, i + cols), nat = Math.max(...grp.map(tmNat)), bw = Math.floor((W - (grp.length - 1)) / grp.length);
+      const ps = grp.map((j, n) => tmPanel(j, n === grp.length - 1 ? W - (bw + 1) * (grp.length - 1) : bw, nat, st.sel === j, false));
+      for (let r = 0; r < nat; r++) body.push(ps.map(p => p[r]).join(' '));
+    }
+    const rem = avail - body.length;
+    body = rem >= 5 ? body.concat(tmPanel(6, W, rem, st.sel === 6, false)) : body.slice(0, avail);
+  }
+  while (body.length < avail) body.push('');
+  return head.concat(body.slice(0, avail), foot).map(l => clip(l, W));
+}
+C.terminal = C.term = C.tm = C.dash = C.dashboard = async () => {
+  if (!TTY) throw new Error('terminal needs an interactive terminal');
+  await boot();
+  const inp = process.stdin, out = process.stdout, st = { sel: 0, zoom: null, help: false, ref: Math.max(3, +cfg.refreshSec || 5) };
+  const saved = inp.listeners('keypress'); saved.forEach(l => inp.removeListener('keypress', l));
+  readline.emitKeypressEvents(inp);
+  const wasRaw = inp.isRaw, wasFlow = inp.readableFlowing;
+  inp.setRawMode(true); inp.resume(); out.write('\x1b[?1049h\x1b[?25l\x1b[2J');
+  const keys = TPAN.map(p => p[0]);
+  return new Promise(resolve => {
+    const draw = () => { TM.tick++; try { out.write('\x1b[H' + tmFrame(st).map(l => l + '\x1b[K').join('\n') + '\x1b[J'); } catch (e) {} };
+    const sched = () => keys.forEach(k => { if (Date.now() - (TM.lt[k] || 0) >= (k === 'news' ? 120000 : st.ref * 1000)) { TM.lt[k] = Date.now(); tmLoad(k); } });
+    TM.lt.pf = Date.now() - st.ref * 1000 + 4000;              // portfolio waits for the first quotes
+    const ivD = setInterval(draw, 250), ivR = setInterval(sched, 1000);
+    const fin = () => {
+      clearInterval(ivD); clearInterval(ivR); inp.removeListener('keypress', onKey); out.removeListener('resize', draw);
+      saved.forEach(l => inp.on('keypress', l)); inp.setRawMode(!!wasRaw); if (wasFlow !== true) inp.pause();
+      out.write('\x1b[?25h\x1b[?1049l'); resolve();
+    };
+    const onKey = (s, k) => {
+      k = k || {};
+      if ((k.ctrl && (k.name === 'c' || k.name === 'd')) || s === 'q') return fin();
+      if (k.name === 'escape') { if (st.help) st.help = false; else if (st.zoom != null) st.zoom = null; else return fin(); }
+      else if (s === '?') st.help = !st.help;
+      else if (k.name === 'tab' && k.shift || k.name === 'left') st.sel = (st.sel + 6) % 7;
+      else if (k.name === 'tab' || k.name === 'right') st.sel = (st.sel + 1) % 7;
+      else if (k.name === 'return' || k.name === 'enter' || s === 'z') st.zoom = st.zoom == null ? st.sel : null;
+      else if (s >= '1' && s <= '7' && s.length === 1) { st.sel = +s - 1; st.zoom = st.sel; st.help = false; }
+      else if (s === 'r') { keys.forEach(x => { TM.lt[x] = 0; }); sched(); }
+      else if (s === '+' || s === '=') st.ref = Math.max(2, st.ref - 1);
+      else if (s === '-' || s === '_') st.ref = Math.min(60, st.ref + 1);
+      else return;
+      draw();
+    };
+    inp.on('keypress', onKey); out.on('resize', draw);
+    sched(); draw();
+  });
+};
+
 /* --- cloud --- */
 const ROLE_D = { CEO: 'full control · final approvals · company fund', Admin: 'system administration · security · engine', Manager: 'team oversight · can view everyone\'s pay', HR: 'salaries · first stage of payroll approval', Finance: 'prepare & release payroll · expenses', Accountant: 'prepare & release payroll · expense checks' };
 C.login = async () => {
@@ -541,6 +781,7 @@ C.fin = C.wallet; C.q = C.exit; C.money = C.pay;
 const E = (g, run, d, o) => Object.assign({ g, run, d, u: run }, o || {});
 const ENTRIES = [
   E('Markets', 'markets', 'Every section at a glance'),
+  E('Markets', 'terminal', 'FULL-SCREEN live terminal: panels, sparklines, ticker, news, portfolio', { u: 'terminal' }),
   E('Markets', 'crypto', 'Top crypto prices with 24h change'),
   E('Markets', 'forex', 'Major pairs plus USD/KES, EUR/KES, GBP/KES'),
   E('Markets', 'stocks', 'Your stock watchlist'),
@@ -974,6 +1215,7 @@ function welcome() {
   console.log('\n  ' + bold('WHAT YOU CAN DO') + '\n');
   const line = (k, t, c) => console.log('  ' + grad('◆ ') + bold(pad(k, 11)) + pad(dim(t), 54) + cyan(c));
   line('Markets', 'live crypto, forex, stocks, indices, NSE', 'markets · watch · price · news');
+  line('Terminal', 'full-screen live dashboard, sparklines, news', 'terminal · term');
   line('Portfolio', 'positions with live P/L, quick notes', 'pf · note');
   line('Trading', 'OMNI journal, win-rate, open / close', 'journal · journal long|short|close');
   line('Kian', 'balance, check-in, stakes, company fund', 'kian · checkin · company');
@@ -1012,7 +1254,7 @@ function menu() {
       const info = sel.t === 'g' ? ['  ' + bold(sel.g) + dim(' — ' + GROUP_D[sel.g] + ' · ' + n(sel.g) + ' commands'), '  ' + dim(open[sel.g] ? '← collapse' : '→ expand')]
         : ['  ' + bold(cyan(sel.e.u)) + lock(sel.e), '  ' + sel.e.d + dim(sel.e.ask ? '   (will ask for details)' : '')];
       const key = (k, t) => bold(k) + dim(' ' + t);
-      const foot = [dim('  ╶' + '─'.repeat(W - 4) + '╴'), info[0], info[1], '  ' + [key('↑↓', 'move'), key('→/Enter', 'open·run'), key('←', 'back'), key(':', 'shell'), key('h', 'help'), key('q', 'quit')].join(dim('  ·  '))];
+      const foot = [dim('  ╶' + '─'.repeat(W - 4) + '╴'), info[0], info[1], '  ' + [key('↑↓', 'move'), key('→/Enter', 'open·run'), key('←', 'back'), key(':', 'shell'), key('t', 'terminal'), key('h', 'help'), key('q', 'quit')].join(dim('  ·  '))];
       const vis = Math.max(4, H - head.length - foot.length - 1);
       if (cur < top) top = cur; if (cur >= top + vis) top = cur - vis + 1;
       const tl = Math.max(1, Math.round(vis * vis / R.length)), ts = Math.floor(top / Math.max(1, R.length) * vis);
@@ -1062,6 +1304,7 @@ function menu() {
       else if (key.name === 'right') { if (it.t === 'g') open[it.g] = true; else return exec(it.e); }
       else if (key.name === 'return' || key.name === 'enter') { if (it.t === 'g') open[it.g] = !open[it.g]; else return exec(it.e); }
       else if (key.name === 'left') { if (it.t === 'g') open[it.g] = false; else cur = R.findIndex(r => r.t === 'g' && r.g === it.g); }
+      else if (str === 't') return exec(ENTRIES.find(e => e.run === 'terminal'));
       else if (str === 'h' || str === '?') return exec(E('System', 'help', ''));
       draw();
     };
@@ -1101,7 +1344,7 @@ function shell() {
 }
 async function interactive() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return C.help([]);
-  checkUpdateBg(); let mode = 'menu';
+  checkUpdateBg(); await boot(); let mode = 'menu';
   for (;;) { const r = mode === 'menu' ? await menu() : await shell(); if (r === 'quit') break; mode = r; }
   process.exit(0);
 }
