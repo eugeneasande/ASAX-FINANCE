@@ -529,7 +529,7 @@
 
                 /* ===== SNAPPY LAYER: cache + de-dupe for read actions; only changed data is re-fetched ===== */
                 const XC_TTL = {news:60e3,econMine:30e3,econCompany:30e3,econLedger:30e3,econVerify:120e3,appVersions:120e3,mailInit:60e3,mailList:20e3,adminStats:60e3,acadGet:60e3,acadBoard:60e3,passkeyList:300e3,themeGet:300e3,runList:30e3,runGet:60e3,apprList:20e3,payStaff:60e3,payMine:60e3,finOverview:60e3,tradeFeed:20e3,tradeList:20e3,userList:60e3,secDevices:120e3,engPolicyList:60e3,engFleet:20e3,engCmdList:20e3,secAdminList:30e3,mailAdminOverview:60e3,profAdminList:60e3,omniKeyGet:300e3,googleStatus:300e3,asaxStatus:300e3,pushStatus:300e3,poolFeed:15e3};
-                const XC_KEEP = {poll:1,pull:1,engineBeat:1,engineSync:1,secBeat:1,profBeat:1,deviceLog:1,kvSet:1,kvGet:1,ping:1,lookup:1,updateStatus:1,appVersion:1,engineLogPush:1,passkeyChallenge:1,poolTick:1,poolState:1,roomPoll:1,mailGet:1,mailCounts:1,secStatus:1};
+                const XC_KEEP = {merchantAdminList:1,poll:1,pull:1,engineBeat:1,engineSync:1,secBeat:1,profBeat:1,deviceLog:1,kvSet:1,kvGet:1,ping:1,lookup:1,updateStatus:1,appVersion:1,engineLogPush:1,passkeyChallenge:1,poolTick:1,poolState:1,roomPoll:1,mailGet:1,mailCounts:1,secStatus:1};
                 const XC = new Map(), XF = new Map(), XC_LIVE = {poolFeed:1,engFleet:1,engCmdList:1,secAdminList:1,tradeFeed:1,econMine:1,apprList:1,econVerify:1};   // live screens never show stale data
                 const XC_PRE = 'xcache_', XC_MAXSTALE = 6 * 3600e3, XC_BIG = 350000;
                 function xcVer() { try { return state.ver || ''; } catch (e) { return ''; } }
@@ -12564,6 +12564,8 @@ function asaxCliCopy(b) {
                       , list = [['appr', 'APPROVALS'], ['mine', 'MY PAY'], ['kian', 'MY KIAN']];
                     if (has(VIEW, r))
                         list.push(['pay', 'PAYROLL'], ['over', 'OVERVIEW'], ['econ', 'COMPANY FUND']);
+                    if (has(MERCH, r))
+                        list.push(['merch', 'MERCHANTS' + (mPend ? ` (${mPend})` : '')]);
                     if (!list.some(x => x[0] === view))
                         view = 'appr';
                     document.getElementById('fo-tabs').innerHTML = list.map(x => `<button data-v="${x[0]}" class="text-[11px] px-3 py-1.5 rounded mono border ${x[0] === view ? 'border-cyan-500/50 text-cyan-400' : 'border-white/10 text-gray-400'}">${x[1]}</button>`).join('') + '<button data-share="1" class="text-[11px] px-3 py-1.5 rounded mono border border-cyan-500/40 text-cyan-300 bg-cyan-500/10"><i class="fas fa-share-nodes"></i> SHARE</button>';
@@ -12718,9 +12720,65 @@ function asaxCliCopy(b) {
                         pay: vPay,
                         over: vOver,
                         kian: vKian,
-                        econ: vEcon
+                        econ: vEcon,
+                        merch: vMerch
                     })[view]().catch(fail);
                 }
+                // merchants: ASAX PAY Business till applications
+                const MERCH = ['CEO', 'Admin', 'Finance'];
+                let mPend = 0, aPend = 0, mFilter = 'PENDING';
+                const MST = { PENDING: ['#facc15', 'PENDING'], APPROVED: ['#4ade80', 'ACTIVE'], REJECTED: ['#f87171', 'REJECTED'], SUSPENDED: ['#fb923c', 'SUSPENDED'] };
+                const mBtn = (id, act, label, cls) => `<button data-mid="${esc(id)}" data-md="${act}" class="text-[11px] px-3 py-1.5 rounded mono border ${cls}">${label}</button>`;
+                async function vMerch() {
+                    const r = await api('merchantAdminList');
+                    if (view !== 'merch') return;
+                    mPend = r.stats.PENDING;
+                    badge();
+                    tabs();
+                    const draw = () => {
+                        const list = r.merchants.filter(m => mFilter === 'ALL' || m.status === mFilter);
+                        const kpi = (l, v, c) => `<div class="glass-panel rounded-xl p-4"><div class="text-[10px] mono text-gray-500">${l}</div><div class="text-xl font-black mt-1" style="color:${c}">${v}</div></div>`;
+                        const pill = (k, t) => `<button data-mf="${k}" class="text-[11px] px-3 py-1 rounded mono border ${mFilter === k ? 'border-cyan-500/50 text-cyan-400' : 'border-white/10 text-gray-400'}">${t}</button>`;
+                        const card = m => {
+                            const c = MST[m.status] || ['#888', esc(m.status)];
+                            const acts = m.status === 'PENDING' ? mBtn(m.id, 'reject', 'REJECT', 'border-red-500/40 text-red-400') + mBtn(m.id, 'approve', 'APPROVE & ISSUE TILL', 'border-green-500/40 text-green-300')
+                                : m.status === 'APPROVED' ? mBtn(m.id, 'suspend', 'SUSPEND', 'border-red-500/40 text-red-400')
+                                : m.status === 'SUSPENDED' ? mBtn(m.id, 'reinstate', 'REINSTATE', 'border-green-500/40 text-green-300')
+                                : mBtn(m.id, 'approve', 'APPROVE & ISSUE TILL', 'border-green-500/40 text-green-300');
+                            return `<div class="glass-panel rounded-xl p-4"><div class="flex justify-between items-start gap-3 flex-wrap"><div class="min-w-0"><span class="text-[9px] mono font-bold px-2 py-0.5 rounded" style="background:${c[0]}22;color:${c[0]}">${c[1]}</span><div class="text-sm font-semibold text-gray-100 mt-1 break-words">${esc(m.biz)}</div><div class="text-[11px] text-gray-400">${esc(m.cat)} · ${esc(m.ownerName)} · ${esc(m.phone)}</div><div class="text-[11px] text-gray-500 break-words">${esc(m.address)}${m.desc ? ' · ' + esc(m.desc) : ''}</div>${m.note ? `<div class="text-[11px] text-yellow-300 mt-1">Note: ${esc(m.note)}</div>` : ''}<div class="text-[10px] mono text-gray-500 mt-1">Applied ${new Date(m.createdAt).toLocaleDateString()}</div></div>${m.till ? `<div class="text-right"><div class="text-[10px] mono text-gray-500">TILL</div><div class="text-xl font-black mono text-cyan-400">${esc(m.till)}</div><div class="text-[10px] mono text-gray-500">${m.sales.n} payments · ${kes(m.sales.gross)}</div></div>` : ''}</div><div class="flex gap-2 mt-3 justify-end flex-wrap">${acts}</div></div>`;
+                        };
+                        body().innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${kpi('NEW APPLICATIONS', r.stats.PENDING, '#facc15')}${kpi('ACTIVE TILLS', r.stats.APPROVED, '#4ade80')}${kpi('TILL VOLUME', kes(r.volume), '#00e5ff')}${kpi('FEES EARNED', kes(r.fees), '#e5e7eb')}</div><div class="flex gap-2 flex-wrap my-4">${pill('PENDING', `NEW (${r.stats.PENDING})`)}${pill('APPROVED', 'ACTIVE')}${pill('SUSPENDED', 'SUSPENDED')}${pill('REJECTED', 'REJECTED')}${pill('ALL', 'ALL')}</div><div class="space-y-3">${list.map(card).join('') || `<div class="text-gray-500 text-sm py-10 text-center">${mFilter === 'PENDING' ? 'No new applications. They appear here when someone applies for a till in ASAX PAY.' : 'No businesses in this list.'}</div>`}</div>`;
+                    };
+                    draw();
+                    body().onclick = e => {
+                        const f = e.target.closest('[data-mf]');
+                        if (f) {
+                            mFilter = f.dataset.mf;
+                            return draw();
+                        }
+                        const b = e.target.closest('[data-md]');
+                        if (b) decide(r.merchants.find(m => m.id === b.dataset.mid), b.dataset.md);
+                    };
+                }
+                function decide(m, d) {
+                    const name = d[0].toUpperCase() + d.slice(1);
+                    modal({ h: `<div class="text-base font-bold">${name} ${esc(m.biz)}</div>${field('fo-note', d === 'reject' ? 'Reason (required)' : 'Note (optional)')}<div id="fo-err" class="text-red-400 text-xs mt-2"></div><div class="flex gap-2 justify-end mt-5"><button id="fo-no" class="text-[11px] px-3 py-1.5 rounded mono border border-white/10 text-gray-400">CANCEL</button><button id="fo-go" class="text-[11px] px-3 py-1.5 rounded mono border border-cyan-500/50 text-cyan-400">${name.toUpperCase()}</button></div>` });
+                    document.getElementById('fo-no').onclick = close;
+                    document.getElementById('fo-go').onclick = async ev => {
+                        const go = ev.currentTarget;
+                        go.disabled = true;
+                        try {
+                            const x = await api('merchantDecide', { id: m.id, decision: d, note: document.getElementById('fo-note').value });
+                            close();
+                            toast(d === 'approve' ? 'Approved. Till ' + x.merchant.till + ' issued.' : 'Business updated.', 'success');
+                            open();
+                        } catch (e) {
+                            go.disabled = false;
+                            document.getElementById('fo-err').textContent = e.message;
+                        }
+                    };
+                }
+
                 function modal(html) {
                     let m = document.getElementById('fo-modal');
                     if (!m) {
@@ -13089,6 +13147,8 @@ function asaxCliCopy(b) {
                     ;
                 }
                 function badge(n) {
+                    if (n !== undefined) aPend = n;
+                    n = aPend + (has(MERCH, role()) ? mPend : 0);
                     const b = document.getElementById('fo-badge');
                     if (b) {
                         b.textContent = n;
@@ -13229,6 +13289,10 @@ function asaxCliCopy(b) {
                     if (window.DB && DB.on && DB.token() && who().code) {
                         try {
                             badge((await api('apprList')).need);
+                            if (has(MERCH, role())) {
+                                mPend = (await api('merchantAdminList')).stats.PENDING;
+                                badge();
+                            }
                         } catch (e) {}
                     }
                 }
