@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline'), http = require('http');
 
-const VERSION = '2.7.8', BUILD = '2026-12-30';
+const VERSION = '2.7.9', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -221,7 +221,7 @@ async function post(action, params) {
   const s = sess();
   const res = await fetch(BACKEND, {
     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(45000),
     body: JSON.stringify(Object.assign({ action, token: s ? s.token : '', fp: fp() }, params || {}))
   });
   const text = await res.text();
