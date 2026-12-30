@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline'), http = require('http');
 
-const VERSION = '2.7.7', BUILD = '2026-12-30';
+const VERSION = '2.7.8', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -762,14 +762,44 @@ C.whoami = async () => { const s = sess(); console.log(s ? bold((s.user && (s.us
 C.account = async () => {                                      // ASAX Account portal sign-in via local callback server
   console.log('\n  ' + grad('▌ SIGN IN') + dim('  ASAX ACCOUNT'));
   console.log(dim('  One-time setup: add ' + cyan(ASAX_CALLBACK) + ' to Allowed redirect URLs in accounts.asax.co.ke developer section.'));
-  let server = null, result = null, err = null;
+  let server = null, result = null, err = null, gotTicket = null;
   await new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
       try {
         const u = new URL(req.url || '', 'http://localhost:1');
         if (u.pathname === '/asax-account/callback') {
+          const q = u.searchParams.get('asax_ticket') || u.searchParams.get('ticket');
+          const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>ASAX Account · Connected</title></head>' +
+            '<body style="font-family:sans-serif;text-align:center;padding-top:40px;background:#0f121a;color:#f4f6fb">' +
+            '<h2 id="status" style="color:#ffd98a">⏳ Loading…</h2>' +
+            '<p id="ticket" style="font-family:monospace;font-size:12px;color:#9be6b4;word-break:break-all;margin-top:16px"></p>' +
+            '<script>' +
+            '(function(){' +
+            'var hash=window.location.hash||"";' +
+            'var m=hash.match(/asax_ticket=([a-f0-9]+)/i)||hash.match(/ticket=([a-f0-9]+)/i);' +
+            'var qp=new URLSearchParams(window.location.search);' +
+            'if(!m){m=qp.get("asax_ticket")||qp.get("ticket");m=m?["",m]:null;}' +
+            'var el=document.getElementById("ticket");' +
+            'if(m&&m[1]){' +
+            '  el.textContent=m[1];' +
+            '  fetch("/asax-account/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:m[1]})})' +
+            '    .then(function(r){return r.json();}).then(function(j){' +
+            '      var s=document.getElementById("status");' +
+            '      if(j.ok){s.textContent="✔ Connected";s.style.color="#6fe39a";el.style.color="#6fe39a";' +
+            '        setTimeout(function(){window.close();},1500);}' +
+            '      else{s.textContent="✖ "+(j.error||"failed");s.style.color="#ff7d7d";}' +
+            '    }).catch(function(){' +
+            '      var s=document.getElementById("status");s.textContent="✖ Verify failed";s.style.color="#ff7d7d";' +
+            '    });' +
+            '}else{' +
+            '  document.getElementById("status").textContent="✖ No ticket in URL";' +
+            '  document.getElementById("status").style.color="#ff7d7d";' +
+            '}' +
+            '})();' +
+            '</script></body></html>';
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end('<!DOCTYPE html><html><body style="font-family:sans-serif;text-align:center;padding-top:40px"><script>(function(){var m=/asax_ticket=([a-f0-9]+)/.exec(window.location.hash);if(!m){document.body.innerHTML="<h2 style=\\"color:#ff7d7d\\">✖ No ticket</h2>";return;}fetch("/asax-account/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:m[1]})}).then(r=>r.json()).then(j=>{if(j.ok){document.body.innerHTML="<h2 style=\\"color:#6fe39a\\">✔ Connected</h2><p>Close this window.</p>"}else{document.body.innerHTML="<h2 style=\\"color:#ff7d7d\\">✖ "+(j.error||"failed")+"</h2>"}}).catch(()=>{document.body.innerHTML="<h2 style=\\"color:#ff7d7d\\">✖ Verify failed</h2>"}})();</script></body></html>');
+          res.end(html);
+          if (q) { gotTicket = q; }
           return;
         }
         if (u.pathname === '/asax-account/verify' && req.method === 'POST') {
@@ -778,6 +808,7 @@ C.account = async () => {                                      // ASAX Account p
           req.on('end', async () => {
             try {
               const p = JSON.parse(body || '{}');
+              console.log(dim('  [callback] ticket received, verifying via asaxLogin…'));
               const r = await api('asaxLogin', { ticket: p.ticket });
               writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
               result = r;
@@ -785,6 +816,7 @@ C.account = async () => {                                      // ASAX Account p
               res.end(JSON.stringify({ ok: true }));
             } catch (e) {
               err = e;
+              console.log(amber('  [callback] verify failed: ') + String(e.message || e));
               res.writeHead(400, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
             }
@@ -803,11 +835,22 @@ C.account = async () => {                                      // ASAX Account p
       console.log(dim('  Sign in at accounts.asax.co.ke, then you will be redirected back here.'));
     });
     const timer = setTimeout(() => { try { server.close(); } catch (e) {} reject(new Error('timeout — no callback received within 3 minutes')); }, 180000);
-    const iv = setInterval(() => { if (result || err) { clearInterval(iv); clearTimeout(timer); try { server.close(); } catch (e) {} if (err) reject(err); else resolve(result); } }, 300);
+    const iv = setInterval(() => { if (result || err || gotTicket) { clearInterval(iv); clearTimeout(timer); try { server.close(); } catch (e) {} if (err) reject(err); else resolve(result || { ticket: gotTicket }); } }, 300);
   });
   if (result) {
     console.log(green('  ✔ signed in via ASAX Account as ') + bold((result.user && (result.user.name || result.user.code)) || 'you'));
     welcome();
+  } else if (gotTicket) {
+    console.log(dim('  Verifying ticket from callback…'));
+    try {
+      const r = await api('asaxLogin', { ticket: gotTicket });
+      writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
+      console.log(green('  ✔ signed in via ASAX Account as ') + bold((r.user && (r.user.name || r.user.code)) || 'you'));
+      welcome();
+    } catch (e) {
+      console.log(amber('  ! verify failed: ') + String(e.message || e));
+      console.log(dim('  Fall back to normal sign-in: run ') + bold('login') + dim(' (staff code + role + PIN)'));
+    }
   } else {
     console.log(amber('  ! sign-in did not complete via browser.'));
     const pasted = await ask('  Paste the asax_ticket from the address bar (or blank to cancel): ');
