@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline'), http = require('http');
 
-const VERSION = '2.7.5', BUILD = '2026-12-30';
+const VERSION = '2.7.7', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -238,6 +238,9 @@ const openBrowser = url => {
   try { require('child_process').spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open', [url], { stdio: 'ignore', detached: true }); return true; }
   catch (e) { return false; }
 };
+/* ASAX Account OAuth-style callback — fixed URL registered once in Allowed redirect URLs at accounts.asax.co.ke */
+const ASAX_CALLBACK_PORT = 45321;
+const ASAX_CALLBACK = 'http://127.0.0.1:' + ASAX_CALLBACK_PORT + '/asax-account/callback';
 /* ASAX Sentinel: a new device must be approved with your 6-digit master key (same as the web app) */
 async function unlockFlow(lock) {
   const now = Date.now();
@@ -756,62 +759,66 @@ C.login = async () => {
 };
 C.logout = async () => { try { if (sess()) await api('logout', {}); } catch (e) {} fs.rmSync(F.session, { force: true }); console.log('signed out'); };
 C.whoami = async () => { const s = sess(); console.log(s ? bold((s.user && (s.user.name || s.user.code)) || 'signed in') + dim('  ' + JSON.stringify(s.user || {})) : dim('not signed in')); };
-/* ASAX Account OAuth-style callback — fixed URL so it can be registered once
-   in Allowed redirect URLs at accounts.asax.co.ke (developer section). */
-const ASAX_CALLBACK = 'http://127.0.0.1:45321/asax-account/callback';
-
 C.account = async () => {                                      // ASAX Account portal sign-in via local callback server
   console.log('\n  ' + grad('▌ SIGN IN') + dim('  ASAX ACCOUNT'));
-  let ticket = null;
-  let srv = null;
-  const url = 'https://accounts.asax.co.ke/?service=finance&return=' + encodeURIComponent(ASAX_CALLBACK);
-  try {
-    const got = new Promise((resolve) => {
-      srv = http.createServer((req, res) => {
-        try {
-          const u = new URL(req.url || '', 'http://localhost:1');
-          const t = u.searchParams.get('ticket') || u.searchParams.get('asax_ticket');
-          if (t) {
-            ticket = t;
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end('<html><body style="text-align:center;padding-top:40px;font-family:sans-serif"><h2 style="color:#6fe39a">✔ ASAX Account connected</h2><p>Close this window and return to the terminal.</p></body></html>');
-            srv.close();
-            resolve();
-          } else { res.writeHead(400); res.end('no ticket'); }
-        } catch (e) { res.writeHead(400); res.end('bad request'); }
-      });
+  console.log(dim('  One-time setup: add ' + cyan(ASAX_CALLBACK) + ' to Allowed redirect URLs in accounts.asax.co.ke developer section.'));
+  let server = null, result = null, err = null;
+  await new Promise((resolve, reject) => {
+    server = http.createServer((req, res) => {
+      try {
+        const u = new URL(req.url || '', 'http://localhost:1');
+        if (u.pathname === '/asax-account/callback') {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end('<!DOCTYPE html><html><body style="font-family:sans-serif;text-align:center;padding-top:40px"><script>(function(){var m=/asax_ticket=([a-f0-9]+)/.exec(window.location.hash);if(!m){document.body.innerHTML="<h2 style=\\"color:#ff7d7d\\">✖ No ticket</h2>";return;}fetch("/asax-account/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:m[1]})}).then(r=>r.json()).then(j=>{if(j.ok){document.body.innerHTML="<h2 style=\\"color:#6fe39a\\">✔ Connected</h2><p>Close this window.</p>"}else{document.body.innerHTML="<h2 style=\\"color:#ff7d7d\\">✖ "+(j.error||"failed")+"</h2>"}}).catch(()=>{document.body.innerHTML="<h2 style=\\"color:#ff7d7d\\">✖ Verify failed</h2>"}})();</script></body></html>');
+          return;
+        }
+        if (u.pathname === '/asax-account/verify' && req.method === 'POST') {
+          let body = '';
+          req.on('data', c => body += c);
+          req.on('end', async () => {
+            try {
+              const p = JSON.parse(body || '{}');
+              const r = await api('asaxLogin', { ticket: p.ticket });
+              writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
+              result = r;
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ ok: true }));
+            } catch (e) {
+              err = e;
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+            }
+          });
+          return;
+        }
+        res.writeHead(404);
+        res.end('not found');
+      } catch (e) { res.writeHead(500); res.end('server error'); }
     });
-    await new Promise((res, rej) => srv.listen(Number(new URL(ASAX_CALLBACK).port), '127.0.0.1', res));
-    console.log(dim('  One-time setup: add ' + cyan(ASAX_CALLBACK) + ' to Allowed redirect URLs in the accounts.asax.co.ke developer section.'));
-    console.log('  Opening ASAX Account in your default browser…');
-    if (!openBrowser(url)) console.log(amber('  ! could not open browser — go here manually:') + '\n    ' + cyan(url));
-    console.log(dim('  Sign in at accounts.asax.co.ke, then you will be redirected back to ' + cyan(ASAX_CALLBACK) + '.'));
-    try { await Promise.race([got, new Promise((_, rej) => setTimeout(() => { srv.close(); rej(new Error('timeout')); }, 180000))]); }
-    catch (e) { console.log(amber('  ! no redirect received (' + e.message + ') — pasting the ticket instead.')); }
-  } catch (e) {
-    console.log(dim('  ! callback ' + ASAX_CALLBACK + ' unavailable (' + ((e && e.code) ? e.code : String(e)) + ') — pasting the ticket instead.'));
-  }
-  if (!ticket) {
-    const pasted = await ask('  Paste the asax_ticket from the address bar (or blank to cancel): ');
-    if (!pasted) throw new Error('cancelled');
-    ticket = String(pasted).replace(/^asax_ticket=/, '').replace(/#.*$/, '').trim();
-    if (!ticket) throw new Error('no ticket found');
-  }
-  console.log(dim('  Verifying your ASAX Account…'));
-  try {
-    const r = await api('asaxLogin', { ticket });
-    writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
-    console.log(green('  ✔ signed in via ASAX Account as ') + bold((r.user && (r.user.name || r.user.code)) || 'you'));
+    server.on('error', reject);
+    server.listen(ASAX_CALLBACK_PORT, '127.0.0.1', () => {
+      const url = 'https://accounts.asax.co.ke/?service=finance&return=' + encodeURIComponent(ASAX_CALLBACK);
+      console.log('  Opening ASAX Account in your default browser…');
+      if (!openBrowser(url)) console.log(amber('  ! could not open browser — go here manually:') + '\n    ' + cyan(url));
+      console.log(dim('  Sign in at accounts.asax.co.ke, then you will be redirected back here.'));
+    });
+    const timer = setTimeout(() => { try { server.close(); } catch (e) {} reject(new Error('timeout — no callback received within 3 minutes')); }, 180000);
+    const iv = setInterval(() => { if (result || err) { clearInterval(iv); clearTimeout(timer); try { server.close(); } catch (e) {} if (err) reject(err); else resolve(result); } }, 300);
+  });
+  if (result) {
+    console.log(green('  ✔ signed in via ASAX Account as ') + bold((result.user && (result.user.name || result.user.code)) || 'you'));
     welcome();
-  } catch (e) {
-    const m = String(e.message || '');
-    if (e.code === 'ASAX' && m.startsWith('ASAX_UNLINKED')) {
-      const parts = m.split('::');
-      console.log(amber('  ! ' + parts.slice(2).join(' ')));
-      console.log(dim('  Link first: run ') + bold('login') + dim(' (staff code + role + PIN), then try ') + bold('account'));
-    } else {
-      console.log(amber('  ! sign-in failed (' + e.message + ')'));
-      console.log(dim('  Fall back to normal sign-in: run ') + bold('login') + dim(' (staff code + role + PIN)'));
+  } else {
+    console.log(amber('  ! sign-in did not complete via browser.'));
+    const pasted = await ask('  Paste the asax_ticket from the address bar (or blank to cancel): ');
+    if (pasted) {
+      const clean = String(pasted).replace(/^asax_ticket=/, '').replace(/#.*$/, '').trim();
+      if (clean) {
+        const r = await api('asaxLogin', { ticket: clean });
+        writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
+        console.log(green('  ✔ signed in via ASAX Account as ') + bold((r.user && (r.user.name || r.user.code)) || 'you'));
+        welcome();
+      }
     }
   }
 };
