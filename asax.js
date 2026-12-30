@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.7.2', BUILD = '2026-12-30';
+const VERSION = '2.7.3', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -190,15 +190,16 @@ const peekFor = e => {
   if (r === 'note' || r === 'notes') { const n = fs.existsSync(F.notes) ? fs.readFileSync(F.notes, 'utf8').split('\n').filter(Boolean).length : 0; return A(dim('saved notes  ') + bold(n)); }
   if (['kian', 'pay', 'stake', 'unstake', 'checkin', 'loan', 'trade'].includes(r)) return A(SNAP.kian != null ? dim('Kian balance  ') + green('KES ' + num(SNAP.kian)) : dim(sess() ? 'loading your balance…' : 'sign in to see your balance'));
   if (r === 'version' || r === 'update') return A(UPD ? amber('update v' + UPD + ' available') : dim('you are on v' + VERSION));
-  if (r === 'login' || r === 'whoami') { const s = sess(); return A(s ? dim('signed in as ') + bold((s.user && (s.user.name || s.user.code)) || 'you') : dim('not signed in')); }
+  if (r === 'login' || r === 'whoami' || r === 'account') { const s = sess(); return A(s ? dim('signed in as ') + bold((s.user && (s.user.name || s.user.code)) || 'you') : dim('not signed in')); }
   if (r === 'alert') { const n = readJSON(F.alerts, []).filter(x => !x.hit).length; return A(dim('armed alerts  ') + bold(n)); }
   return '';
 };
 const LOGO = [' ▄▀█ █▀ ▄▀█ ▀▄▀', ' █▀█ ▄█ █▀█ █ █'];
 const logo = () => LOGO.map(l => grad(l));
-const LABEL = { lookup: 'Looking up staff code', login: 'Verifying credentials', logout: 'Signing out', secUnlock: 'Verifying master key', tradeList: 'Loading your trades', tradeSave: 'Saving trade', finOverview: 'Reading finance overview', payMine: 'Fetching payslips', econMine: 'Loading Kian wallet', econCheckin: 'Claiming check-in bonus', econCompany: 'Loading company fund', news: 'Pulling the news feed', ping: 'Pinging ASAX Cloud' };
+const LABEL = { lookup: 'Looking up staff code', login: 'Verifying credentials', logout: 'Signing out', secUnlock: 'Verifying master key', asaxLogin: 'Verifying ASAX Account ticket', tradeList: 'Loading your trades', tradeSave: 'Saving trade', finOverview: 'Reading finance overview', payMine: 'Fetching payslips', econMine: 'Loading Kian wallet', econCheckin: 'Claiming check-in bonus', econCompany: 'Loading company fund', news: 'Pulling the news feed', ping: 'Pinging ASAX Cloud' };
 
-const hget = async (url, opt) => {
+const hget = async (url, opt = {}) => {            // 10s default timeout so a hung feed can't freeze the terminal
+  if (!opt.signal) opt.signal = AbortSignal.timeout(10000);
   const r = await fetch(url, Object.assign({ headers: { 'User-Agent': 'Mozilla/5.0 ASAX-CLI/' + VERSION } }, opt));
   if (!r.ok) throw new Error(url.split('/')[2] + ' HTTP ' + r.status);
   return r;
@@ -220,6 +221,7 @@ async function post(action, params) {
   const s = sess();
   const res = await fetch(BACKEND, {
     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify(Object.assign({ action, token: s ? s.token : '', fp: fp() }, params || {}))
   });
   const text = await res.text();
@@ -231,6 +233,11 @@ async function post(action, params) {
   }
   return j;
 }
+/* open a URL in the user's default browser (Linux: xdg-open, macOS: open, Windows: start) */
+const openBrowser = url => {
+  try { require('child_process').spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open', [url], { stdio: 'ignore', detached: true }); return true; }
+  catch (e) { return false; }
+};
 /* ASAX Sentinel: a new device must be approved with your 6-digit master key (same as the web app) */
 async function unlockFlow(lock) {
   const now = Date.now();
@@ -693,7 +700,7 @@ C.terminal = C.term = C.tm = C.dash = C.dashboard = async () => {
     const draw = () => { TM.tick++; try { out.write('\x1b[H' + tmFrame(st).map(l => l + '\x1b[K').join('\n') + '\x1b[J'); } catch (e) {} };
     const sched = () => keys.forEach(k => { if (Date.now() - (TM.lt[k] || 0) >= (k === 'news' ? 120000 : st.ref * 1000)) { TM.lt[k] = Date.now(); tmLoad(k); } });
     TM.lt.pf = Date.now() - st.ref * 1000 + 4000;              // portfolio waits for the first quotes
-    const ivD = setInterval(draw, 120), ivR = setInterval(() => { sched(); tmAlerts(); }, 1000);
+    const ivD = setInterval(() => { try { draw(); } catch (e) {} }, 120), ivR = setInterval(() => { try { sched(); tmAlerts(); } catch (e) {} }, 1000);
     const fin = () => {
       clearInterval(ivD); clearInterval(ivR); inp.removeListener('keypress', onKey); out.removeListener('resize', draw);
       saved.forEach(l => inp.on('keypress', l)); inp.setRawMode(!!wasRaw); if (wasFlow !== true) inp.pause();
@@ -743,6 +750,36 @@ C.login = async () => {
 };
 C.logout = async () => { try { if (sess()) await api('logout', {}); } catch (e) {} fs.rmSync(F.session, { force: true }); console.log('signed out'); };
 C.whoami = async () => { const s = sess(); console.log(s ? bold((s.user && (s.user.name || s.user.code)) || 'signed in') + dim('  ' + JSON.stringify(s.user || {})) : dim('not signed in')); };
+C.account = async () => {                                      // ASAX Account portal sign-in (browser-based)
+  console.log('\n  ' + grad('▌ SIGN IN') + dim('  ASAX ACCOUNT'));
+  const url = 'https://accounts.asax.co.ke/?service=finance&return=' + encodeURIComponent('https://finance.asax.co.ke/');
+  console.log('  Opening ASAX Account in your default browser…');
+  if (!openBrowser(url)) console.log(amber('  ! could not open browser — go here manually:') + '\n    ' + cyan(url));
+  console.log(dim('  1) Sign in at accounts.asax.co.ke'));
+  console.log(dim('  2) After sign-in, copy the asax_ticket from the browser address bar.'));
+  console.log(dim('     (it looks like:  https://finance.asax.co.ke/#asax_ticket=abc123def456…)'));
+  const ticket = await ask('  Paste the ticket here: ');
+  if (!ticket) throw new Error('cancelled');
+  const clean = String(ticket).replace(/^asax_ticket=/, '').replace(/#.*$/, '').trim();
+  if (!clean) throw new Error('no ticket found');
+  console.log(dim('  Verifying your ASAX Account…'));
+  try {
+    const r = await api('asaxLogin', { ticket: clean });
+    writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
+    console.log(green('  ✔ signed in via ASAX Account as ') + bold((r.user && (r.user.name || r.user.code)) || 'you'));
+    welcome();
+  } catch (e) {
+    const m = String(e.message || '');
+    if (e.code === 'ASAX' && m.startsWith('ASAX_UNLINKED')) {
+      const parts = m.split('::');
+      console.log(amber('  ! ' + parts.slice(2).join(' ')));
+      console.log(dim('  Link first: run ') + bold('login') + dim(' (staff code + role + PIN), then try ') + bold('account'));
+    } else {
+      console.log(amber('  ! sign-in failed (' + e.message + ')'));
+      console.log(dim('  Fall back to normal sign-in: run ') + bold('login') + dim(' (staff code + role + PIN)'));
+    }
+  }
+};
 C.journal = async a => {
   needLogin(); const r = await api('tradeList', {}); const t = r.trades || [];
   const sub = (a[0] || '').toLowerCase();
@@ -1163,6 +1200,7 @@ const ENTRIES = [
   E('Portfolio', 'notes', 'Read your notes'),
   E('Portfolio', 'alert', 'Price alerts: list them, or arm one like  alert BTC > 50000', { u: 'alert [SYM > price | SYM < price | rm n | clear]', ask: 'SYM > price (blank = list)' }),
   E('ASAX Cloud', 'login', 'Sign in: staff code, role, PIN (+ master key on a new device)'),
+  E('ASAX Cloud', 'account', 'Sign in via ASAX Account portal (opens accounts.asax.co.ke in your browser)'),
   E('ASAX Cloud', 'logout', 'Sign out and clear the saved session'),
   E('ASAX Cloud', 'whoami', 'Who you are signed in as'),
   E('ASAX Cloud', 'journal', 'Your OMNI trade history', { auth: 1 }),
