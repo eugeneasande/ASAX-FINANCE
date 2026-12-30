@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline'), http = require('http');
 
-const VERSION = '2.7.9', BUILD = '2026-12-30';
+const VERSION = '2.7.10', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -217,11 +217,11 @@ const fp = () => ({           // device signature sent to ASAX Sentinel
   lg: (/^[a-z]{2}/i.exec(process.env.LANG || '') || ['en'])[0].toLowerCase(), hr: new Date().getHours(), bot: 0, ip: '', cc: '', rg: '', la: null, lo: null,
   sp: { os: os.platform() + ' ' + os.release(), node: process.version, cli: VERSION }
 });
-async function post(action, params) {
+async function post(action, params, timeoutMs = 45000) {
   const s = sess();
   const res = await fetch(BACKEND, {
     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify(Object.assign({ action, token: s ? s.token : '', fp: fp() }, params || {}))
   });
   const text = await res.text();
@@ -256,9 +256,15 @@ async function unlockFlow(lock) {
   }
 }
 async function api(action, params) {
-  try { return await spin(LABEL[action] || 'Calling ' + action, post(action, params), 2); }
+  const timeout = action === 'asaxLogin' ? 120000 : 45000;
+  try { return await spin(LABEL[action] || 'Calling ' + action, post(action, params, timeout), 2); }
   catch (e) {
-    if (e.code === 'LOCKDOWN' && e.sec && action !== 'secUnlock') { await unlockFlow(e.sec); return spin(LABEL[action] || 'Calling ' + action, post(action, params), 2); }
+    if (e.code === 'LOCKDOWN' && e.sec && action !== 'secUnlock') { await unlockFlow(e.sec); return spin(LABEL[action] || 'Calling ' + action, post(action, params, timeout), 2); }
+    if (action === 'asaxLogin' && e.name === 'AbortError') {
+      console.log(amber('  ! verify timed out, retrying…'));
+      try { return await spin(LABEL[action], post(action, params, 120000), 2); }
+      catch (e2) { throw e2; }
+    }
     throw e;
   }
 }
@@ -757,6 +763,48 @@ C.login = async () => {
   welcome();
   console.log(dim('  session valid ~30 days · sensitive actions (money, PIN) stay blocked on a newly approved device for the cooling period'));
 };
+/* Direct verify against ASAX ACCOUNT backend (bypasses Finance proxy) — used as diagnostic when asaxLogin times out */
+const ASAX_AUTH_URL = 'https://script.google.com/macros/s/AKfycbxKfWwKwG6k2__9QtPFuXkehQp76dZqiuqJJRo402K6KnWjmAqmZfxErJOK8yHUW2G_aA/exec';
+const ASAX_SECRET = '28cd9ddb3efa422685fdb6ec431f75f7fb43dd5ce83443d5b1cfd974ae4db9d1';
+async function verifyAsaxTicketDirect(ticket) {
+  const res = await fetch(ASAX_AUTH_URL, {
+    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ action: 'verifyTicket', service: 'finance', secret: ASAX_SECRET, ticket: String(ticket || '') })
+  });
+  const text = await res.text();
+  let j; try { j = JSON.parse(text); } catch (e) { throw new Error('ASAX ACCOUNT returned an unexpected reply'); }
+  if (!j || !j.ok) throw new Error(j && j.error ? j.error : 'ASAX ACCOUNT sign-in failed.');
+  return j.data;
+}
+
+/* Wrap asaxLogin with ASAX_UNLINKED handling + direct verify fallback */
+async function doAsaxLogin(ticket) {
+  try {
+    const r = await api('asaxLogin', { ticket });
+    return r;
+  } catch (e) {
+    if (e.code === 'ASAX_UNLINKED') {
+      const m = String(e.message || '').match(/ASAX_UNLINKED::([A-Za-z0-9]+)::(.*)/);
+      console.log(red('  ✖ ') + (m ? m[2] : e.message));
+      console.log(dim('  Your ASAX ACCOUNT email is not yet linked to an ASAX FINANCE staff account.'));
+      console.log(dim('  Run ') + bold('login') + dim(' (staff code + role + PIN) first to link, then try ASAX Account again.'));
+      throw e;
+    }
+    // Timeout or other error: try direct ASAX ACCOUNT verify as diagnostic
+    try {
+      const v = await verifyAsaxTicketDirect(ticket);
+      console.log(green('  ✔ ASAX ACCOUNT verified directly as ') + bold(v.email));
+      console.log(red('  ✖ But Finance session creation failed (timeout or link issue).'));
+      console.log(dim('  Your ticket is valid — try ' + bold('asax account') + dim(' again, or run ') + bold('login') + dim(' to link first.')));
+    } catch (e2) {
+      console.log(red('  ✖ ') + String(e.message || e));
+      console.log(dim('  Ticket may have expired (2 min TTL). Try ' + bold('asax account') + dim(' again.')));
+    }
+    throw e;
+  }
+}
+
 C.logout = async () => { try { if (sess()) await api('logout', {}); } catch (e) {} fs.rmSync(F.session, { force: true }); console.log('signed out'); };
 C.whoami = async () => { const s = sess(); console.log(s ? bold((s.user && (s.user.name || s.user.code)) || 'signed in') + dim('  ' + JSON.stringify(s.user || {})) : dim('not signed in')); };
 C.account = async () => {                                      // ASAX Account portal sign-in via local callback server
@@ -809,7 +857,7 @@ C.account = async () => {                                      // ASAX Account p
             try {
               const p = JSON.parse(body || '{}');
               console.log(dim('  [callback] ticket received, verifying via asaxLogin…'));
-              const r = await api('asaxLogin', { ticket: p.ticket });
+              const r = await doAsaxLogin(p.ticket);
               writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
               result = r;
               res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -843,7 +891,7 @@ C.account = async () => {                                      // ASAX Account p
   } else if (gotTicket) {
     console.log(dim('  Verifying ticket from callback…'));
     try {
-      const r = await api('asaxLogin', { ticket: gotTicket });
+      const r = await doAsaxLogin(gotTicket);
       writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
       console.log(green('  ✔ signed in via ASAX Account as ') + bold((r.user && (r.user.name || r.user.code)) || 'you'));
       welcome();
@@ -857,7 +905,7 @@ C.account = async () => {                                      // ASAX Account p
     if (pasted) {
       const clean = String(pasted).replace(/^asax_ticket=/, '').replace(/#.*$/, '').trim();
       if (clean) {
-        const r = await api('asaxLogin', { ticket: clean });
+        const r = await doAsaxLogin(clean);
         writeJSON(F.session, { token: r.token, user: r.user }, 0o600);
         console.log(green('  ✔ signed in via ASAX Account as ') + bold((r.user && (r.user.name || r.user.code)) || 'you'));
         welcome();
