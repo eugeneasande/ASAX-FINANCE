@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.7.1', BUILD = '2026-12-30';
+const VERSION = '2.7.2', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -28,6 +28,31 @@ const cfg = Object.assign({
   feeds: ['https://www.capitalfm.co.ke/business/feed/'],
   refreshSec: 5
 }, readJSON(F.cfg, {}));
+
+// ---- Categorized news sources (mirror of ASAX Finance GUI index.html FEEDS) ----
+const NEWS_FEEDS = {
+  global: [['CNBC', 'https://search.cnbc.com/rs/search/combinedcms/view.xml?profile=100006641'], ['CNBC MKTS', 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839069'], ['MARKETWATCH', 'https://feeds.content.dowjones.io/public/rss/mw_topstories'], ['YAHOO FIN', 'https://finance.yahoo.com/news/rssindex'], ['BBC BIZ', 'https://feeds.bbci.co.uk/news/business/rss.xml'], ['GUARDIAN', 'https://www.theguardian.com/business/rss'], ['AL JAZEERA', 'https://www.aljazeera.com/xml/rss/all.xml'], ['INVESTING', 'https://www.investing.com/rss/news.rss'], ['SEEKING ALPHA', 'https://seekingalpha.com/market_currents.xml']],
+  kenya: [['BUSINESS DAILY', 'https://www.businessdailyafrica.com/rss/'], ['NATION BIZ', 'https://nation.africa/kenya/business/rss.xml'], ['THE STAR', 'https://www.the-star.co.ke/rss'], ['CAPITAL FM', 'https://www.capitalfm.co.ke/business/feed/'], ['KENYANS.CO.KE', 'https://www.kenyans.co.ke/feeds/news'], ['THE STANDARD', 'https://www.standardmedia.co.ke/rss/business.php']],
+  africa: [['AFRICAN BUSINESS', 'https://african.business/feed'], ['BUSINESS LIVE SA', 'https://www.businesslive.co.za/rss/'], ['TECHCABAL', 'https://techcabal.com/feed/'], ['MONEYWEB', 'https://www.moneyweb.co.za/feed/'], ['ALLAFRICA BIZ', 'https://allafrica.com/tools/headlines/rdf/business/headlines.rdf']],
+  crypto: [['COINDESK', 'https://www.coindesk.com/arc/outboundfeeds/rss/'], ['COINTELEGRAPH', 'https://cointelegraph.com/rss'], ['DECRYPT', 'https://decrypt.co/feed'], ['THE BLOCK', 'https://www.theblock.co/rss.xml'], ['BITCOIN MAG', 'https://bitcoinmagazine.com/.rss/full/'], ['CRYPTOCOMPARE', 'CC']],
+  forex: [['FXSTREET', 'https://www.fxstreet.com/rss/news'], ['FOREXLIVE', 'https://www.forexlive.com/feed/news'], ['INVESTING FX', 'https://www.investing.com/rss/news_1.rss']],
+  commodities: [['OILPRICE', 'https://oilprice.com/rss/main'], ['MINING.COM', 'https://www.mining.com/feed/'], ['KITCO', 'https://www.kitco.com/rss/']],
+  tech: [['TECHCRUNCH', 'https://techcrunch.com/feed/'], ['THE VERGE', 'https://www.theverge.com/rss/index.xml'], ['ARS TECHNICA', 'https://feeds.arstechnica.com/arstechnica/index']]
+};
+const NEWS_CATS = ['global', 'kenya', 'africa', 'crypto', 'forex', 'commodities', 'tech'];
+const CAT_LABEL = { global: 'GLOBAL', kenya: 'KENYA', africa: 'AFRICA', crypto: 'CRYPTO', forex: 'FOREX', commodities: 'COMMODITIES', tech: 'TECH' };
+const NEWS_TTL = 5 * 60 * 1000;   // per-feed cache, 5 min (GUI parity)
+const newsCache = {};             // url -> {t, items}
+
+// ---- Static NSE fallback (GUI marketData.nse) so NSE shows even when Yahoo .NR fails ----
+const NSE_STATIC = [
+  { sym: 'SCOM', name: 'Safaricom Plc', price: 14.50, chg: -1.5 }, { sym: 'EQTY', name: 'Equity Group', price: 45.20, chg: 2.1 },
+  { sym: 'KCB', name: 'KCB Group', price: 28.90, chg: 0.5 }, { sym: 'EABL', name: 'East African Breweries', price: 120.00, chg: 0.0 },
+  { sym: 'COOP', name: 'Co-op Bank', price: 13.40, chg: -0.8 }, { sym: 'BAMB', name: 'Bamburi Cement', price: 23.50, chg: 0.3 },
+  { sym: 'BRIT', name: 'Britam Holdings', price: 5.80, chg: -0.5 }, { sym: 'NCBA', name: 'NCBA Group', price: 38.10, chg: 1.2 },
+  { sym: 'ABSA', name: 'Absa Bank Kenya', price: 14.90, chg: 0.8 }, { sym: 'DTK', name: 'Diamond Trust Bank', price: 48.00, chg: -0.3 },
+  { sym: 'KPLC', name: 'Kenya Power', price: 1.80, chg: 2.2 }, { sym: 'BAT', name: 'BAT Kenya', price: 395.00, chg: -0.1 }
+];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let JSON_OUT = false;        // set by --json flag: compact machine-readable output
 const jprint = v => console.log(JSON_OUT ? JSON.stringify(v) : JSON.stringify(v, null, 2));
@@ -272,9 +297,12 @@ async function forexQuotes() {
   return [['EUR/USD', 1 / r.EUR], ['GBP/USD', 1 / r.GBP], ['USD/JPY', r.JPY], ['USD/KES', r.KES], ['EUR/KES', r.KES / r.EUR], ['GBP/KES', r.KES / r.GBP]]
     .map(([sym, price]) => ({ sym, price, chg: null }));
 }
+const nseStatic = () => NSE_STATIC.map(x => ({ sym: x.sym + '.NR', price: x.price, chg: x.chg, cur: 'KES' }));
 const SECTIONS = {
   crypto: async () => cryptoQuotes(cfg.crypto), stocks: async () => yahoo(cfg.stocks),
-  indices: async () => yahoo(cfg.indices), nse: async () => yahoo(cfg.nse), forex: forexQuotes
+  indices: async () => yahoo(cfg.indices),
+  nse: async () => { const live = await yahoo(cfg.nse); return live.map(x => x.price != null ? x : (nseStatic().find(n => n.sym === x.sym) || { sym: x.sym, price: null, chg: null })); },
+  forex: forexQuotes
 };
 const showQuotes = (title, q) => {
   console.log('\n  ' + grad('▌ ' + title.toUpperCase()) + dim('  ' + q.length + ' symbols · ' + new Date().toLocaleTimeString('en-GB')));
@@ -284,7 +312,9 @@ async function priceOne(sym) {
   sym = sym.toUpperCase();
   if (cfg.crypto.includes(sym) || /^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|TON|LTC|DOT)$/.test(sym)) return (await cryptoQuotes([sym]))[0];
   if (/^[A-Z]{3}\/[A-Z]{3}$/.test(sym)) return (await forexQuotes()).find(x => x.sym === sym) || { sym, price: null };
-  return (await yahoo([sym]))[0];
+  const r = (await yahoo([sym]))[0];
+  if (r.price == null && sym.endsWith('.NR')) { const s = NSE_STATIC.find(n => n.sym === sym.slice(0, -3)); if (s) return { sym, price: s.price, chg: s.chg, cur: 'KES' }; }
+  return r;
 }
 
 /* ---------- commands ---------- */
@@ -321,22 +351,16 @@ C.watch = async a => {
   console.log();
 };
 C.news = async a => {
-  const n = +a[0] || 12, items = [];
-  await spin('Gathering headlines from every feed', (async () => {
-    try { (await (await hget('https://min-api.cryptocompare.com/data/v2/news/?lang=EN')).json()).Data.slice(0, n).forEach(x => items.push({ t: x.title, s: x.source, ts: x.published_on * 1000 })); } catch (e) {}
-    for (const f of cfg.feeds) {
-      try {
-        const xml = await (await hget(f)).text();
-        [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 6).forEach(m => {
-          const t = (m[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1], d = (m[1].match(/<pubDate>(.*?)<\/pubDate>/) || [])[1];
-          if (t) items.push({ t: t.replace(/&amp;/g, '&').replace(/&#8217;/g, "'"), s: f.split('/')[2].replace('www.', ''), ts: d ? Date.parse(d) : 0 });
-        });
-      } catch (e) {}
-    }
-  })(), 6);
-  console.log('\n  ' + grad('▌ HEADLINES') + dim('  ' + Math.min(n, items.length) + ' latest'));
-  items.sort((x, y) => y.ts - x.ts).slice(0, n).forEach(x => console.log(`  ${dim(new Date(x.ts).toISOString().slice(5, 16).replace('T', ' '))}  ${cyan('◆')} ${bold(x.t)} ${dim('· ' + x.s)}`));
-  if (!items.length) console.log(dim('  No headlines (network blocked?)'));
+  const cat = (a[0] || 'all').toLowerCase();
+  const n = +a[1] || 20;
+  if (cat !== 'all' && !NEWS_FEEDS[cat]) return console.log(red('  ✖ unknown news category') + dim('  categories: ' + NEWS_CATS.join(', ')));
+  const cats = cat === 'all' ? NEWS_CATS : [cat];
+  const { items, ok, total } = await spin('Pulling ' + (cat === 'all' ? 'all ' + NEWS_CATS.length + ' categories' : cat) + ' news sources', gatherNews(cats), cats.length);
+  const list = items.slice(0, n);
+  console.log('\n  ' + grad('▌ ' + (cat === 'all' ? 'ALL NEWS' : CAT_LABEL[cat] || cat.toUpperCase())) + dim('  ' + ok + '/' + total + ' sources live · ' + list.length + ' headlines'));
+  list.forEach(x => console.log(`  ${dim(new Date(x.pubDate).toISOString().slice(5, 16).replace('T', ' '))}  ${cyan('◆')} ${bold(x.title)} ${dim('· ' + tagSrc(x))}`));
+  if (!list.length) console.log(dim('  No headlines (feeds unreachable) — try again later'));
+  if (cat === 'all') console.log(dim('  filter a section: news global | news kenya | news africa | news crypto | news forex | news commodities | news tech'));
 };
 C.calc = async a => {
   const e = a.join(' '); if (!/^[0-9+\-*/().%\s,e^]+$/i.test(e)) throw new Error('numbers and + - * / ( ) % only');
@@ -415,19 +439,11 @@ function tmMerge(k, list) {
   });
 }
 async function tmNews() {
-  const items = [];
-  try { (await (await hget('https://min-api.cryptocompare.com/data/v2/news/?lang=EN')).json()).Data.slice(0, 14).forEach(x => items.push({ t: x.title, s: x.source, ts: x.published_on * 1000 })); } catch (e) {}
-  for (const f of cfg.feeds) {
-    try {
-      const xml = await (await hget(f)).text();
-      [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 8).forEach(m => {
-        const t = (m[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1], d = (m[1].match(/<pubDate>(.*?)<\/pubDate>/) || [])[1];
-        if (t) items.push({ t: t.replace(/&amp;/g, '&').replace(/&#8217;/g, "'"), s: f.split('/')[2].replace('www.', ''), ts: d ? Date.parse(d) : 0 });
-      });
-    } catch (e) {}
-  }
-  return items.sort((a, b) => b.ts - a.ts).slice(0, 30);
+  const { items } = await gatherNews(NEWS_CATS);
+  return items.map(x => ({ t: x.title, s: tagSrc(x), ts: x.pubDate, cat: x.cat })).slice(0, 40);
 }
+const CAT_COL = { global: cyan, kenya: green, africa: amber, crypto: fg(BB), forex: fg([44, 200, 200]), commodities: fg([250, 204, 21]), tech: fg([74, 222, 128]) };
+function catBadge(cat) { const f = CAT_COL[cat] || dim; return f('  ▪ ' + (CAT_LABEL[cat] || cat.toUpperCase()) + '  '); }
 async function tmLoad(k) {
   if (TM.busy[k]) return; TM.busy[k] = 1;
   try {
@@ -437,6 +453,11 @@ async function tmLoad(k) {
       await Promise.all(Object.keys(pf).map(async s => { const f = all.find(x => x.sym === s); if (f && f.price != null) m[s] = f.price; else { try { m[s] = (await priceOne(s)).price; } catch (e) {} } }));
       TM.pf = pf; Object.assign(TM.pfq, m);
     } else if (k === 'fx') tmMerge('fx', await forexQuotes());
+    else if (k === 'nse') {
+      const [syms, get] = TSECS[k]; const live = await Promise.all(syms().map(s => get(s).catch(() => ({ sym: s, price: null, chg: null }))));
+      const filled = live.map(x => x.price != null ? x : (NSE_STATIC.find(n => n.sym === x.sym.replace(/\.NR$/, '')) || { sym: x.sym, price: null, chg: null }));
+      tmMerge(k, filled);
+    }
     else { const [syms, get] = TSECS[k]; tmMerge(k, await Promise.all(syms().map(s => get(s).catch(() => ({ sym: s, price: null, chg: null }))))); }
     TM.at[k] = Date.now();
     if (k !== 'news') delete TM.err[k];
@@ -457,6 +478,67 @@ function tmAlerts() {
   });
   if (ch) writeJSON(F.alerts, al);
 }
+/* ---- categorized news fetcher (GUI parity: RSS2JSON + allorigins fallback, 5-min cache) ---- */
+async function pullFeed(f) {
+  const [name, url] = f, c = newsCache[url];
+  if (c && Date.now() - c.t < NEWS_TTL) return c.items;
+  let items = [];
+  try {
+    if (url === 'CC') {
+      const d = await (await hget('https://min-api.cryptocompare.com/data/v2/news/?lang=EN', { signal: AbortSignal.timeout(7000) })).json();
+      items = (d.Data || []).slice(0, 12).map(i => ({ title: i.title, link: i.url, pubDate: i.published_on * 1000, description: (i.body || '').replace(/<[^>]*>/g, '').slice(0, 450) }));
+    } else {
+      const d = await (await hget('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(7000) })).json();
+      if (d.status !== 'ok') throw 0;
+      items = (d.items || []).map(i => ({ title: i.title, link: i.link, pubDate: Date.parse((i.pubDate || '').replace(' ', 'T') + 'Z') || Date.now(), description: (i.description || '').replace(/<[^>]*>/g, '').slice(0, 450) }));
+    }
+  } catch (e) {
+    try {
+      const x = new DOMParser().parseFromString(await (await hget('https://api.allorigins.win/raw?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(7000) })).text(), 'text/xml');
+      items = [...x.querySelectorAll('item,entry')].slice(0, 12).map(n => {
+        const g = q => n.querySelector(q);
+        return { title: (g('title') || {}).textContent, link: (g('link') && g('link').getAttribute('href')) || (g('link') || {}).textContent, pubDate: Date.parse((g('pubDate,updated,published') || {}).textContent) || Date.now(), description: strip((g('description,summary') || {}).textContent) };
+      });
+    } catch (e2) {}
+  }
+  items = items.filter(i => i.title).map(i => ({ ...i, source: name }));
+  newsCache[url] = { t: Date.now(), items };
+  return items;
+}
+async function gatherNews(cats) {
+  const seen = new Set(); const items = []; let ok = 0, total = 0;
+  for (const c of cats) {
+    const feeds = NEWS_FEEDS[c] || []; total += feeds.length;
+    const res = await Promise.allSettled(feeds.map(f => pullFeed([f[0], f[1], c])));
+    for (const r of res) {
+      if (r.status === 'fulfilled' && r.value.length) { ok++; r.value.forEach(i => { i.cat = c; const k = i.title.toLowerCase().slice(0, 60); if (!seen.has(k)) { seen.add(k); items.push(i); } }); }
+    }
+  }
+  items.sort((a, b) => b.pubDate - a.pubDate);
+  return { items, ok, total };
+}
+const BULL = /(surge|soar|rally|jump|record high|beats?|gains?|rises?|upgrade|rate cut|approval|boom)/i, BEAR = /(plunge|crash|slump|falls?|drops?|tumble|downgrade|rate hike|ban|hack|default|recession|probe)/i;
+const tagSrc = i => i.source + (BULL.test(i.title) ? ' ▲' : BEAR.test(i.title) ? ' ▼' : '');
+
+/* ---- company search via Wikidata SPARQL (GUI ownership graph parity) ---- */
+async function wdSearch(q) {
+  try { return (await (await hget('https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=en&uselang=en&type=item&limit=8&origin=*&search=' + encodeURIComponent(q))).json()).search || []; } catch (e) { return []; }
+}
+async function wdRelations(id) {
+  const L = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }';
+  const Q = [
+    `SELECT ?rel ?item ?itemLabel ?itemDescription ?pct WHERE { { wd:${id} p:P127 ?st. ?st ps:P127 ?item. OPTIONAL { ?st pq:P1107 ?pct }. BIND("owned by" AS ?rel) } UNION { wd:${id} wdt:P749 ?item. BIND("parent" AS ?rel) } ${L} } LIMIT 80`,
+    `SELECT ?rel ?item ?itemLabel ?itemDescription WHERE { { wd:${id} wdt:P355 ?item. BIND("subsidiary" AS ?rel) } UNION { ?item wdt:P127 wd:${id}. BIND("owns" AS ?rel) } UNION { wd:${id} wdt:P1830 ?item. BIND("owns" AS ?rel) } ${L} } LIMIT 100`,
+    `SELECT ?rel ?item ?itemLabel ?itemDescription WHERE { { wd:${id} wdt:P169 ?item. BIND("CEO" AS ?rel) } UNION { wd:${id} wdt:P112 ?item. BIND("founder" AS ?rel) } UNION { wd:${id} wdt:P3320 ?item. BIND("board member" AS ?rel) } ${L} } LIMIT 40`
+  ];
+  const rs = await Promise.allSettled(Q.map(q => hget('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { signal: AbortSignal.timeout(30000) }).then(r => r.json())));
+  return rs.filter(r => r.status === 'fulfilled').flatMap(r => r.value.results.bindings || []);
+}
+function companyLine(rel, label, desc, pct) {
+  const p = pct != null ? ('  ·  ' + (pct <= 1 ? (pct * 100).toFixed(0) : pct) + '%') : '';
+  return dim('  ' + rel + '  ') + bold(label) + (desc ? dim('  — ' + desc) : '') + amber(p);
+}
+
 function pbox(title, lines, w, h, foc, meta) {
   const col = foc ? (s => fg(BA, s)) : dim, iw = w - 4, t = ' ' + title + ' ', m = meta ? ' ' + meta + ' ' : '';
   const out = [col('╭─') + (foc ? bold(t) : dim(t)) + col('─'.repeat(Math.max(0, w - 3 - vlen(t) - vlen(m)))) + dim(m) + col('╮')];
@@ -508,7 +590,12 @@ function tmPfRows(iw) {
 }
 function tmNewsRows(n) {
   if (!TM.news.length) return [TM.err.news ? red('✖ ' + TM.err.news) : dim('tuning the wire ') + shimmer(TM.tick)];
-  return TM.news.slice(0, Math.max(1, n)).map(x => dim(x.ts ? new Date(x.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '--:--') + ' ' + fg(BB, '◆') + ' ' + bold(x.t) + dim('  · ' + x.s));
+  const rows = []; let last = null;
+  TM.news.slice(0, n).forEach(x => {
+    if (x.cat !== last) { last = x.cat; rows.push(dim(catBadge(x.cat) + ' ─ '.repeat(Math.max(0, 2))) ); }
+    rows.push(dim(x.ts ? new Date(x.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '--:--') + ' ' + fg(BB, '◆') + ' ' + bold(x.t) + dim('  · ' + x.s));
+  });
+  return rows;
 }
 function tmPanel(i, w, h, foc, zoom) {
   const k = TPAN[i][0], iw = w - 4; TM.ph = h;
@@ -701,7 +788,27 @@ C.kian = async () => {
   if (r.stakes && r.stakes.length) { console.log(); table(['STAKE', 'AMOUNT', 'DAYS', 'ACCRUED', 'STATUS'], r.stakes.map(x => [dim(x.id), rpad(num(x.amt), 10), x.days, rpad(num(x.acc), 8), x.status])); }
 };
 C.checkin = async () => { needLogin(); const r = await api('econCheckin'); delete r.ok; console.log(green('checked in ') + JSON.stringify(r)); };
-C.company = async () => { needLogin(); show(await api('econCompany')); };
+C.company = async a => {
+  if (a && a[0]) {                                        // company <name|symbol> — Wikidata ownership lookup
+    const q = a.join(' ').trim(); const hits = await wdSearch(q); if (!hits.length) return console.log(dim('  No Wikidata match for ') + bold(q));
+    const top = hits[0]; const id = top.id; const rows = await wdRelations(id).catch(() => []);
+    const byRel = {}; rows.forEach(b => { const rel = b.rel.value; (byRel[rel] = byRel[rel] || []).push({ label: b.itemLabel && b.itemLabel.value, desc: b.itemDescription && b.itemDescription.value, pct: b.pct && b.pct.value }); });
+    const parent = (byRel['owned by'] || byRel['parent'] || [])[0];
+    const owns = (byRel['owns'] || byRel['subsidiary'] || []);
+    const ceo = (byRel['CEO'] || [])[0];
+    const founders = byRel['founder'] || [];
+    const board = (byRel['board member'] || []);
+    console.log('\n  ' + grad('▌ COMPANY') + dim('  ' + bold(top.label) + (top.description ? dim('  — ' + top.description) : '')) + dim('  (Wikidata · ' + id + ')'));
+    console.log('  ' + bold('Parent / owned by:') + '  ' + (parent ? companyLine('owned by', parent.label, parent.desc, parent.pct) : dim('  not on file')));
+    console.log('  ' + bold('CEO:') + '  ' + (ceo ? companyLine('CEO', ceo.label, ceo.desc) : dim('  not on file')));
+    console.log('  ' + bold('Founder' + (founders.length > 1 ? 's' : '') + ':') + (founders.length ? founders.map(f => companyLine('founder', f.label, f.desc)).join('\n' + ' '.repeat(16)) : dim('  not on file')));
+    if (board.length) { console.log('  ' + bold('Board members:')); board.forEach(b => console.log(companyLine('board member', b.label, b.desc))); }
+    if (owns.length) { console.log('  ' + bold('Owns / subsidiaries:')); owns.slice(0, 8).forEach(o => console.log(companyLine('owns', o.label, o.desc, o.pct))); }
+    console.log(dim('  search again: ') + bold('company <name>') + '\n');
+    return;
+  }
+  needLogin(); show(await api('econCompany'));
+};
 C.cnews = async a => {
   needLogin(); const r = await api('news', {}), n = +a[0] || 15;
   (r.items || []).slice(0, n).forEach(x => console.log(`${dim(new Date(+x.p).toISOString().slice(5, 16).replace('T', ' '))}  ${bold(x.t)} ${dim('· ' + x.s)}`));
@@ -1046,7 +1153,8 @@ const ENTRIES = [
   E('Markets', 'nse', 'Nairobi Securities Exchange watchlist'),
   E('Markets', 'price', 'Quote any symbol (dropdown, or price BTC NVDA EUR/USD)', { u: 'price [SYM...]' }),
   E('Markets', 'watch', 'Live auto-refreshing quotes (Ctrl-C stops)', { u: 'watch [SYM...]', ask: 'Symbols (blank = crypto + forex)' }),
-  E('Markets', 'news', 'Headlines from crypto + Kenyan feeds', { u: 'news [n]' }),
+  E('Markets', 'news', 'Categorized headlines: global / kenya / africa / crypto / forex / commodities / tech', { u: 'news [cat] [n]', ask: 'category (blank = all)' }),
+  E('Research', 'company', 'Company lookup: parent, CEO, founder, board (Wikidata)', { u: 'company <name|symbol>', ask: 'company name or symbol', req: 1 }),
   E('Markets', 'calc', 'Calculator', { u: 'calc <expr>', ask: 'Expression (e.g. 83000*0.015)', req: 1 }),
   E('Portfolio', 'pf', 'Your positions with live profit / loss'),
   E('Portfolio', 'pf add', 'Add or update a position', { u: 'pf add <SYM> <qty> <cost>', ask: 'SYM qty cost (e.g. BTC 0.5 60000)', req: 1 }),
@@ -1130,7 +1238,7 @@ const ENTRIES = [
   E('System', 'exit', 'Quit the terminal')
 ];
 const GROUPS = [...new Set(ENTRIES.map(e => e.g))];
-const GROUP_D = { 'ASAX PAY': 'money, loans, auto-trade, payroll, mail', 'Markets': 'live prices, news, calculator', 'Portfolio': 'local positions and notes', 'ASAX Cloud': 'your account, trades, Kian, payroll', 'Advanced': 'every backend action', 'System': 'help, menu, settings' };
+const GROUP_D = { 'ASAX PAY': 'money, loans, auto-trade, payroll, mail', 'Markets': 'live prices, news, calculator', 'Portfolio': 'local positions and notes', 'Research': 'company research + categorized news', 'ASAX Cloud': 'your account, trades, Kian, payroll', 'Advanced': 'every backend action', 'System': 'help, menu, settings' };
 const lock = e => e.auth ? amber(' [login]') : '';
 const tr = (t, n) => { t = String(t); return t.length > n ? t.slice(0, Math.max(0, n - 1)) + '…' : t; };
 
