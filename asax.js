@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.7.0', BUILD = '2026-12-21';
+const VERSION = '2.7.1', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -29,6 +29,8 @@ const cfg = Object.assign({
   refreshSec: 5
 }, readJSON(F.cfg, {}));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let JSON_OUT = false;        // set by --json flag: compact machine-readable output
+const jprint = v => console.log(JSON_OUT ? JSON.stringify(v) : JSON.stringify(v, null, 2));
 const num = (n, d = 2) => n == null || isNaN(n) ? '-' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = n => n == null || isNaN(n) ? dim('   -   ') : (n >= 0 ? green('▲ +' + n.toFixed(2) + '%') : red('▼ ' + n.toFixed(2) + '%'));
 const pad = (s, n) => { s = String(s); const v = s.replace(/\x1b\[[0-9;]*m/g, ''); return s + ' '.repeat(Math.max(0, n - v.length)); };
@@ -835,11 +837,15 @@ C.payroll = async a => {
 };
 
 C.mail = async a => {
-  needLogin(); const sub = (a[0] || 'inbox').toLowerCase();
-  if (['inbox', 'sent', 'archive', 'trash', 'starred'].includes(sub)) { const x = await api('mailList', { folder: sub }); const l = x.items || x.messages || x.list || []; if (!l.length) return console.log(dim('  ' + sub + ' is empty')); table(['ID', 'WHEN', 'FROM', 'SUBJECT'], l.slice(0, 25).map(m => [dim(m.Id || m.id), dim(new Date(+(m.Timestamp || m.ts || 0)).toISOString().slice(5, 16).replace('T', ' ')), clip(m.FromName || m.from || m.From || '', 22), (m.Read === 'false' || m.read === false ? bold : x => x)(clip(m.Subject || m.subject || '', 48))])); return; }
+  needLogin(); const sub = (a[0] || 'inbox').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (['inbox', 'sent', 'archive', 'trash', 'starred'].includes(sub)) { const x = await api('mailList', { folder: sub, limit: 50 }); const l = x.items || x.messages || x.list || []; if (!l.length) return console.log(dim('  ' + sub + ' is empty')); table(['ID', 'WHEN', 'FROM', 'SUBJECT', 'READ'], l.slice(0, 25).map(m => [dim(m.Id || m.id), dim(new Date(+(m.Timestamp || m.ts || 0)).toISOString().slice(5, 16).replace('T', ' ')), clip(m.FromName || m.from || m.From || '', 22), (m.Read === 'false' || m.read === false ? bold : x => x)(clip(m.Subject || m.subject || '', 48)), (m.Read === 'false' || m.read === false) ? amber('●') : dim('○')])); return; }
   if (sub === 'read') { const x = await api('mailGet', { id: a[1] }); const m = x.mail || x.message || x; console.log(bold(m.Subject || m.subject || '') + '\n' + dim('from ' + (m.From || m.from || m.FromName || '') + '\n') + '\n' + (m.Body || m.body || JSON.stringify(m, null, 2))); return; }
-  if (sub === 'send') { const { f, r } = flags(a.slice(1)); if (r.length < 3) throw new Error('usage: mail send <to> <subject> <body>   (quote the subject and body)'); await sure(f, 'Send mail to ' + bold(r[0]) + '\nsubject: ' + r[1]); const x = await api('mailSend', { to: r[0], subject: r[1], body: r.slice(2).join(' '), id: rid('') }); ok('sent ' + dim('delivered ' + ((x.delivered || []).length))); return; }
-  throw new Error('mail: inbox | sent | read <id> | send <to> "<subject>" "<body>"');
+  if (sub === 'send') { if (r.length < 3) throw new Error('usage: mail send <to> <subject> <body>'); await sure(f, 'Send mail to ' + bold(r[0]) + '\nsubject: ' + r[1]); const x = await api('mailSend', { to: r[0], subject: r[1], body: r.slice(2).join(' '), id: rid('') }); ok('sent ' + dim('delivered ' + ((x.delivered || []).length))); return; }
+  if (sub === 'counts') { const x = await api('mailCounts'); jprint(x); return; }
+  if (sub === 'mark') { if (r.length < 2) throw new Error('usage: mail mark <read|star|trash> <id...>'); await sure(f, 'Mark ' + r[0] + ' on ' + r.slice(1).join(', ')); const x = await api('mailMark', { op: r[0], ids: r.slice(1) }); ok('marked'); return; }
+  if (sub === 'empty-trash') { await sure(f, 'Empty the trash'); const x = await api('mailEmptyTrash'); ok('trash emptied'); return; }
+  if (sub === 'init') { const x = await api('mailInit'); ok('mailbox ready ' + dim(JSON.stringify(x))); return; }
+  throw new Error('mail: inbox | sent | read <id> | send <to> "<subject>" "<body>" | counts | mark <read|star|trash> <id...> | empty-trash | init');
 };
 C.gmail = async a => { needLogin(); const { f, r } = flags(a); if (r.length < 3) throw new Error('usage: gmail <to[,to2]> "<subject>" "<body>"   (CEO/Admin only)'); await sure(f, 'Send external e-mail to ' + bold(r[0]) + '\nsubject: ' + r[1]); const pin = await askPin(); const x = await api('gmailSend', { to: r[0], subject: r[1], body: r.slice(2).join(' '), pin }); delete x.ok; ok('e-mail sent ' + dim(JSON.stringify(x))); };
 C.fin = C.wallet; C.q = C.exit; C.money = C.pay;
@@ -860,6 +866,173 @@ C.alert = C.alerts = async a => {
   table(['#', 'SYMBOL', 'WHEN', 'NOW', 'TO GO', 'STATUS'], al.map((x, i) => { const p = q[i].price, d = p ? (x.px - p) / p * 100 : null; return [dim(i + 1), bold(x.sym), x.op + ' ' + num(x.px, dg(x.px)), rpad(p == null ? '—' : num(p, dg(p)), 12), x.hit ? dim('—') : d == null ? dim('—') : (Math.abs(d) < 1 ? amber : dim)((d >= 0 ? '+' : '') + d.toFixed(2) + '%'), x.hit ? green('✔ hit ' + new Date(x.hit).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : amber('● armed')]; }));
   console.log(dim('\n  alert rm <#> · alert clear · alerts fire (with a bell) while the terminal is open\n'));
 };
+
+/* ========================================================================
+   MISSING BACKEND COMMANDS — every backend action exposed from the shell
+   ======================================================================== */
+
+/* ---------- Mail admin (CEO/Admin/Finance) ---------- */
+C.mailadmin = async a => {
+  needLogin(); const sub = (a[0] || 'overview').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'overview') { const x = await api('mailAdminOverview'); jprint(x); return; }
+  if (sub === 'box') { if (!r[0]) throw new Error('usage: mail admin box <address>'); const x = await api('mailAdminBox', { address: r[0] }); jprint(x); return; }
+  if (sub === 'box-del') { if (!r[0]) throw new Error('usage: mail admin box-del <address>'); await sure(f, 'Delete mailbox ' + r[0]); const x = await api('mailAdminBoxDel', { address: r[0] }); ok('deleted'); return; }
+  if (sub === 'list') { const x = await api('mailAdminList', { address: r[0] }); jprint(x); return; }
+  if (sub === 'list-del') { if (!r[0]) throw new Error('usage: mail admin list-del <address>'); await sure(f, 'Delete mailing list ' + r[0]); const x = await api('mailAdminListDel', { address: r[0] }); ok('deleted'); return; }
+  if (sub === 'provision') { const x = await api('mailAdminProvision'); ok('provisioned'); return; }
+  if (sub === 'log') { const x = await api('mailAdminLog', { limit: +r[0] || 50 }); jprint(x); return; }
+  throw new Error('mail admin: overview | box <addr> | box-del <addr> | list [addr] | list-del <addr> | provision | log [n]');
+};
+
+/* ---------- ASAX Sentinel / Devices ---------- */
+C.device = async a => {
+  needLogin(); const sub = (a[0] || 'status').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'admin') { return C.deviceadmin(a.slice(1)); }
+  if (sub === 'status') { const x = await api('secStatus'); jprint(x); const s2 = x.status || x; console.log('  Device: ' + bold(s2.deviceId || x.d || '-') + '  Trusted: ' + (s2.trusted ? green('yes') : red('no')) + '  Locked: ' + (s2.locked ? red('yes') : green('no'))); return; }
+  if (sub === 'list') { const x = await api('secDevices'); const d = x.devices || x.list || []; if (!d.length) return console.log(dim('  no devices')); table(['ID', 'NAME', 'PLATFORM', 'SEEN'], d.map(e => [dim(e.id || e.DeviceId || e.ClientId || '-'), clip(e.name || e.DeviceName || '-', 20), clip(e.platform || e.Platform || '-', 14), dim(e.lastSeen || e.LastSeen || '-')])); return; }
+  if (sub === 'remove') { if (!r[0]) throw new Error('usage: device remove <id>'); await sure(f, 'Remove device ' + r[0]); const x = await api('secDeviceRemove', { id: r[0] }); ok('removed'); return; }
+  if (sub === 'key') { if (!r[0] || !r[1]) throw new Error('usage: device key <old> <new>'); await sure(f, 'Replace your master key'); const x = await api('secSetKey', { key: r[1], old: r[0] }); ok('master key updated'); return; }
+  if (sub === 'unlock') { const k = await ask('master key (6 digits): ', true); await api('secUnlock', { key: k }); ok('device approved'); return; }
+  if (sub === 'beat') { const x = await api('secBeat'); ok('heartbeat ' + dim(JSON.stringify(x))); return; }
+  if (sub === 'register') { const { f2, r2 } = flags(a.slice(1)); await sure(f2, 'Register this device'); const x = await api('secRegister', { pin: r2[0] || '', key: r2[1] || '', devs: r2.slice(2) }); ok('registered ' + dim(JSON.stringify(x))); return; }
+  throw new Error('device: status | list | remove <id> | key <old> <new> | unlock | beat | register [pin] [key] [devs...]');
+};
+
+/* ---------- Sentinel admin ---------- */
+C.deviceadmin = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list') { const x = await api('secAdminList'); jprint(x); return; }
+  if (sub === 'lock') { if (!r[0] || !r[1]) throw new Error('usage: device admin lock <code> <minutes>'); await sure(f, 'Lock ' + r[0] + ' for ' + r[1] + ' minutes'); const x = await api('secAdminLock', { code: r[0], minutes: +r[1], reason: r.slice(2).join(' ') }); ok('locked'); return; }
+  if (sub === 'unlock') { if (!r[0]) throw new Error('usage: device admin unlock <code>'); const x = await api('secAdminUnlock', { code: r[0] }); ok('unlocked'); return; }
+  if (sub === 'reset-key') { if (!r[0]) throw new Error('usage: device admin reset-key <code>'); await sure(f, 'Reset master key for ' + r[0]); const x = await api('secAdminResetKey', { code: r[0] }); ok('key reset'); return; }
+  if (sub === 'dev-del') { if (!r[0] || !r[1]) throw new Error('usage: device admin dev-del <code> <id>'); await sure(f, 'Remove device ' + r[1] + ' from ' + r[0]); const x = await api('secAdminDevDel', { code: r[0], id: r[1] }); ok('device removed'); return; }
+  if (sub === 'deny') { await sure(f, 'Deny unknown device access'); const x = await api('secDeny'); ok('denied'); return; }
+  if (sub === 'temp') { if (!r[0]) throw new Error('usage: device admin temp <pin>'); const x = await api('secTemp', { pin: r[0] }); ok('temp access ' + dim(JSON.stringify(x))); return; }
+  throw new Error('device admin: list | lock <code> <minutes> | unlock <code> | reset-key <code> | dev-del <code> <id> | deny | temp <pin>');
+};
+
+/* ---------- ASAX Engine / Fleet ---------- */
+C.fleet = async a => {
+  needLogin(); const sub = (a[0] || 'overview').toLowerCase();
+  if (sub === 'overview') { const x = await api('engFleet'); jprint(x); const d = x.devices || x.clients || []; if (!d.length) return console.log(dim('  no fleet devices')); table(['CLIENT', 'STAFF', 'ROLE', 'DEVICE', 'VERSION', 'SEEN'], d.map(e => [dim(e.clientId || e.ClientId || '-'), clip(e.staffCode || e.StaffCode || '-', 14), clip(e.role || e.Role || '-', 12), clip(e.device || e.Device || '-', 18), clip(e.version || e.Version || '-', 10), dim(e.lastSeen || e.LastSeen || '-')])); return; }
+  throw new Error('fleet: overview');
+};
+
+C.policy = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list') { const x = await api('engPolicyList'); const l = x.policies || x.list || []; if (!l.length) return console.log(dim('  no policies')); table(['SCOPE', 'KEY', 'VALUE', 'LOCKED'], l.map(e => [clip(e.scope || e.Scope || '-', 14), clip(e.key || e.Key || '-', 20), clip(e.value || e.Value || '-', 30), e.locked === 'true' || e.locked === true ? amber('locked') : dim('open')])); return; }
+  if (sub === 'set') { if (r.length < 3) throw new Error('usage: policy set <scope> <key> <value> [locked]'); await sure(f, 'Set policy ' + r[1] + ' = ' + r[2]); const x = await api('engPolicySet', { scope: r[0], key: r[1], value: r[2], locked: r[3] || 'false' }); ok('policy set'); return; }
+  if (sub === 'del') { if (r.length < 2) throw new Error('usage: policy del <scope> <key>'); await sure(f, 'Delete policy ' + r[1]); const x = await api('engPolicyDel', { scope: r[0], key: r[1] }); ok('deleted'); return; }
+  throw new Error('policy: list | set <scope> <key> <value> [locked] | del <scope> <key>');
+};
+
+C.cmd = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list') { const x = await api('engCmdList'); const l = x.commands || x.list || []; if (!l.length) return console.log(dim('  no commands')); table(['ID', 'TARGET', 'CMD', 'ACKS'], l.map(e => [dim(e.id || e.Id || '-'), clip(e.target || e.Target || '-', 16), clip(e.cmd || e.Cmd || '-', 20), dim(e.acks || e.Acks || '-')])); return; }
+  if (sub === 'send') { if (r.length < 2) throw new Error('usage: cmd send <target> <cmd> [args...] [ttlMin]'); await sure(f, 'Send command to ' + r[0]); const x = await api('engCmdSend', { cmd: r[1], target: r[0], args: r.slice(2, -1).join(' '), ttlMin: r[r.length - 1] }); ok('sent ' + dim(JSON.stringify(x))); return; }
+  throw new Error('cmd: list | send <target> <cmd> [args...] [ttlMin]');
+};
+
+C.logcmd = async a => {
+  needLogin(); const { f, r } = flags(a); const x = await api('engLogList', { limit: r[0] || 50, level: r[1], code: r[2] }); const l = x.logs || x.list || []; if (!l.length) return console.log(dim('  no logs')); table(['TIME', 'STAFF', 'CLIENT', 'LEVEL', 'TAG', 'MESSAGE'], l.map(e => [dim(e.time || e.Time || '-'), clip(e.staffCode || e.StaffCode || '-', 12), clip(e.clientId || e.ClientId || '-', 14), clip(e.level || e.Level || '-', 8), clip(e.tag || e.Tag || '-', 12), clip(e.message || e.Message || '', 40)]));
+};
+
+/* ---------- Workspace: KV, notifications, reminders, chat, themes, users ---------- */
+C.kv = async a => {
+  needLogin(); const sub = (a[0] || 'get').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'get') { const x = await api('kvGet', { keys: r.join(',') }); jprint(x); return; }
+  if (sub === 'set') { if (r.length < 2) throw new Error('usage: kv set <key> <value>'); await sure(f, 'Write setting ' + r[0]); const items = r.map(v => { const i = v.indexOf('='); return { k: v.slice(0, i), v: v.slice(i + 1) }; }); const x = await api('kvSet', { items }); ok('saved'); return; }
+  throw new Error('kv: get [key...] | set <key=value...>');
+};
+
+C.notif = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list' || !sub) { const x = await api('poll'); const n = x.notifications || x.notifs || []; if (!n.length) return console.log(dim('  no notifications')); table(['ID', 'TITLE', 'TYPE', 'READ'], n.slice(0, 25).map(e => [dim(e.id || e.Id || '-'), clip(e.title || e.Title || '-', 30), clip(e.type || e.Type || '-', 10), e.read === 'false' || e.read === false ? amber('●') : dim('○')])); return; }
+  if (sub === 'add') { if (r.length < 2) throw new Error('usage: notif add <title> <body> [type]'); await sure(f, 'Create notification'); const x = await api('notifAdd', { list: [{ title: r[0], body: r[1], type: r[2] || 'info' }] }); ok('added'); return; }
+  if (sub === 'mark') { if (!r[0]) throw new Error('usage: notif mark <id...> | all'); if (r[0] === 'all') await api('notifMark', { all: true }); else await api('notifMark', { ids: r }); ok('marked'); return; }
+  if (sub === 'clear') { await sure(f, 'Clear all notifications'); await api('notifClear'); ok('cleared'); return; }
+  throw new Error('notif: list | add <title> <body> [type] | mark <id...>|all | clear');
+};
+
+C.remind = async a => {
+  needLogin(); const { f, r } = flags(a); if (r.length < 2) throw new Error('usage: remind <title> <due ISO> [note] [category] [lead]'); await sure(f, 'Save reminder'); const x = await api('remSave', { list: [{ title: r[0], due: r[1], note: r[2] || '', category: r[3] || 'general', lead: +r[4] || 0 }] }); ok('reminder saved'); return;
+};
+
+C.chat = async a => {
+  needLogin(); const { f, r } = flags(a); if (!r[0]) throw new Error('usage: chat <text> [to] [id]'); await sure(f, 'Send message'); const x = await api('chatSend', { text: r[0], to: r[1], id: r[2] }); ok('sent'); return;
+};
+
+C.theme = async a => {
+  needLogin(); const sub = (a[0] || 'get').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'get') { const x = await api('themeGet'); jprint(x); console.log(dim(JSON.stringify(x.cfg || x, null, 2))); return; }
+  if (sub === 'set') { if (!r[0]) throw new Error('usage: theme set <json cfg>'); await sure(f, 'Save theme'); const x = await api('themeSave', { cfg: JSON.parse(r[0]) }); ok('theme saved'); return; }
+  throw new Error('theme: get | set <json>');
+};
+
+C.users = async a => {
+  needLogin(); const x = await api('userList'); const l = x.users || x.list || []; if (!l.length) return console.log(dim('  no staff')); table(['CODE', 'NAME', 'ROLES', 'STATUS'], l.map(e => [bold(e.code || e.StaffCode || '-'), clip(e.name || e.Name || '-', 22), clip(e.roles || e.Roles || '-', 24), dim(e.status || e.Status || '-')])); return;
+};
+
+C.user = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list' || !sub) { const x = await api('userList'); const l = x.users || x.list || []; if (!l.length) return console.log(dim('  no staff')); table(['CODE', 'NAME', 'ROLES', 'STATUS'], l.map(e => [bold(e.code || e.StaffCode || '-'), clip(e.name || e.Name || '-', 22), clip(e.roles || e.Roles || '-', 24), dim(e.status || e.Status || '-')])); return; }
+  if (sub === 'add' || sub === 'new') { if (r.length < 3) throw new Error('usage: user add <code> <name> <roles> [kianBalance] [pin]'); await sure(f, 'Add staff ' + r[0]); const x = await api('userAdd', { code: r[0], name: r[1], roles: r[2], kianBalance: +r[3] || 0, pin: r[4] || '' }); ok('added ' + r[0]); return; }
+  if (sub === 'update' || sub === 'set') { if (r.length < 2) throw new Error('usage: user update <code> <name> <roles> [status] [pin]'); await sure(f, 'Update staff ' + r[0]); const x = await api('userUpdate', { code: r[0], name: r[1], roles: r[2], status: r[3] || 'active', pin: r[4] || '' }); ok('updated'); return; }
+  throw new Error('user: list | add <code> <name> <roles> [balance] [pin] | update <code> <name> <roles> [status] [pin]');
+};
+
+/* ---------- Academy ---------- */
+C.acad = async a => {
+  needLogin(); const sub = (a[0] || 'get').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'get') { const x = await api('acadGet'); jprint(x); const d = x.data || {}; console.log('  Rank: ' + bold(d.rank || 'Rookie') + '  XP: ' + bold(d.xp || 0) + '  Lessons: ' + bold(d.lessons || 0)); return; }
+  if (sub === 'save') { if (!r[0]) throw new Error('usage: acad save <json data> [planText]'); await sure(f, 'Save academy progress'); const x = await api('acadSave', { data: JSON.parse(r[0]), planText: r[1] || '' }); ok('saved rank ' + bold(x.rank)); return; }
+  if (sub === 'board') { const x = await api('acadBoard'); const l = x.rows || []; if (!l.length) return console.log(dim('  no leaderboard entries')); table(['POS', 'CODE', 'NAME', 'RANK', 'XP', 'LESSONS', 'TRADES', 'WIN%'], l.map(e => [dim(e.pos || '#'), bold(e.code || '-'), clip(e.name || '-', 16), e.rank || '-', e.xp || 0, e.lessons || 0, e.trades || 0, e.win != null ? e.win + '%' : '-'])); return; }
+  throw new Error('acad: get | save <json> [plan] | board');
+};
+
+C.room = async a => {
+  needLogin(); const sub = (a[0] || 'poll').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'poll') { const x = await api('roomPoll', { since: r[0] || 0 }); const l = x.rows || []; if (!l.length) return console.log(dim('  no messages')); l.forEach(e => console.log(dim(new Date(e.ts || e.Timestamp || 0).toISOString().slice(5, 16).replace('T', ' ')) + ' ' + bold(e.name || e.code || '-') + '  ' + clip(e.text || '', 80))); return; }
+  if (sub === 'post') { if (r.length < 2) throw new Error('usage: room post <kind> <text> [data]'); await sure(f, 'Post to room'); const x = await api('roomPost', { kind: r[0], text: r[1], data: r[2] || '' }); ok('posted'); return; }
+  throw new Error('room: poll [since] | post <kind> <text> [data]');
+};
+
+/* ---------- App Versions ---------- */
+C.versions = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list') { const x = await api('appVersions'); const l = x.versions || x.list || []; if (!l.length) return console.log(dim('  no versions')); table(['VERSION', 'RELEASED', 'FORCE', 'NOTES'], l.map(e => [bold(e.version || e.Version || '-'), dim(e.releasedAt || e.ReleasedAt || '-'), e.force === 'true' || e.force === true ? amber('FORCE') : dim(''), clip(e.notes || e.Notes || '-', 40)])); return; }
+  if (sub === 'status') { if (!r[0]) throw new Error('usage: versions status <deviceId>'); const x = await api('appStatus', { deviceId: r[0] }); jprint(x); return; }
+  if (sub === 'installed') { if (r.length < 2) throw new Error('usage: versions installed <deviceId> <version> [target] [deviceName] [platform] [from]'); const x = await api('appInstalled', { v: r[1], target: r[2] || 'cli', deviceId: r[0], deviceName: r[3] || 'CLI', platform: r[4] || 'linux', from: r[5] || VERSION }); ok('reported'); return; }
+  throw new Error('versions: list | status <deviceId> | installed <deviceId> <version> [target] [deviceName] [platform] [from]');
+};
+
+/* ---------- Kian extras ---------- */
+C.kledger = async a => {
+  needLogin(); const n = +a[0] || 30; const x = await api('econLedger', { n }); const l = x.ledger || x.list || []; if (!l.length) return console.log(dim('  no ledger entries')); table(['SEQ', 'TIME', 'KIND', 'FROM', 'TO', 'AMOUNT', 'MEMO'], l.map(e => [dim(e.seq || e.Seq || '-'), dim(e.ts || e.Ts || '-'), clip(e.kind || e.Kind || '-', 12), clip(e.from || e.From || '-', 14), clip(e.to || e.To || '-', 14), rpad(num(e.amount || e.Amount || 0), 12), clip(e.memo || e.Memo || '-', 30)]));
+};
+
+C.kverify = async () => {
+  needLogin(); const x = await api('econVerify'); ok('ledger ' + (x.ok ? green('valid') : red('invalid')) + '  ' + dim(JSON.stringify(x)));
+};
+
+/* ---------- Auth extras ---------- */
+C.pin = async a => {
+  needLogin(); const sub = (a[0] || 'verify').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'verify') { await api('verifyPin', { pin: await ask('PIN: ', true) }); ok('PIN verified'); return; }
+  if (sub === 'change') { if (r.length < 2) throw new Error('usage: pin change <old> <new>'); await sure(f, 'Change PIN'); const x = await api('changePin', { oldPin: r[0], newPin: r[1] }); ok('PIN changed'); return; }
+  throw new Error('pin: verify | change <old> <new>');
+};
+
+C.passkey = async a => {
+  needLogin(); const sub = (a[0] || 'list').toLowerCase(), { f, r } = flags(a.slice(1));
+  if (sub === 'list') { const x = await api('passkeyList'); const l = x.keys || x.list || []; if (!l.length) return console.log(dim('  no passkeys')); table(['CRED ID', 'LABEL', 'CREATED'], l.map(e => [dim(e.credId || e.CredId || '-'), clip(e.label || e.Label || '-', 20), dim(e.createdAt || e.CreatedAt || '-')])); return; }
+  if (sub === 'remove') { if (!r[0]) throw new Error('usage: passkey remove <credId>'); await sure(f, 'Remove passkey ' + r[0]); const x = await api('passkeyRemove', { credId: r[0] }); ok('removed'); return; }
+  throw new Error('passkey: list | remove <credId>');
+};
+
+/* ========================================================================
+   END MISSING BACKEND COMMANDS
+   ======================================================================== */
 
 /* ---------- command catalogue: drives help, the arrow-key menu and Tab completion ---------- */
 const E = (g, run, d, o) => Object.assign({ g, run, d, u: run }, o || {});
@@ -914,10 +1087,32 @@ const ENTRIES = [
   E('ASAX PAY', 'approve', 'Approve a request', { u: 'approve <id> [note]', ask: 'id', req: 1, auth: 1 }),
   E('ASAX PAY', 'reject', 'Reject a request', { u: 'reject <id> <reason>', ask: 'id reason', req: 1, auth: 1 }),
   E('ASAX PAY', 'payroll', 'Payroll runs (create | pay | salary | staff)', { u: 'payroll [runs|create <YYYY-MM>|pay <id>|salary <code> <basic>]', auth: 1 }),
-  E('ASAX PAY', 'mail', 'ASAX Mail: inbox, read, send', { u: 'mail [inbox|sent|read <id>|send <to> "<subj>" "<body>"]', auth: 1 }),
+  E('ASAX Cloud', 'mail', 'ASAX Mail: inbox, read, send, counts, mark, empty-trash, init', { u: 'mail [inbox|sent|read <id>|send <to> "<subj>" "<body>"|counts|mark <op> <id...>|empty-trash|init]', auth: 1 }),
+  E('ASAX Cloud', 'mail admin', 'Mail admin: boxes, lists, provisioning, log', { u: 'mail admin [overview|box <addr>|list [addr]|provision|log [n]]', auth: 1 }),
   E('ASAX PAY', 'gmail', 'Send external e-mail (CEO/Admin, PIN)', { u: 'gmail <to> "<subject>" "<body>"', ask: 'to "subject" "body"', req: 1, auth: 1 }),
   E('ASAX Cloud', 'cnews', 'The ASAX multi-source news feed', { u: 'cnews [n]', auth: 1 }),
   E('ASAX Cloud', 'unlock', 'Approve this device with your master key', { auth: 1 }),
+  E('ASAX Cloud', 'device', 'Sentinel: device status, list, remove, master key, unlock', { u: 'device [status|list|remove|key|unlock|beat]', auth: 1 }),
+  E('ASAX Cloud', 'device admin', 'Sentinel admin: locks, resets, device removal', { u: 'device admin [list|lock|unlock|reset-key|dev-del|deny|temp]', auth: 1 }),
+  E('Advanced', 'fleet', 'ASAX Engine: fleet overview', { u: 'fleet overview', auth: 1 }),
+  E('Advanced', 'policy', 'Engine policies: list / set / delete', { u: 'policy [list|set <scope> <key> <value>|del <scope> <key>]', auth: 1 }),
+  E('Advanced', 'cmd', 'Send a remote command to devices', { u: 'cmd [list|send <target> <cmd> [args...] [ttlMin]]', auth: 1 }),
+  E('Advanced', 'logcmd', 'Read device logs', { u: 'logcmd [limit] [level] [code]', auth: 1 }),
+  E('Advanced', 'kv', 'Workspace key-value settings', { u: 'kv [get [key...]|set <key=value...>]', auth: 1 }),
+  E('Advanced', 'notif', 'Notifications: list, add, mark, clear', { u: 'notif [list|add <title> <body> [type]|mark <id...>|all|clear]', auth: 1 }),
+  E('Advanced', 'remind', 'Save a reminder', { u: 'remind <title> <due ISO> [note] [category] [lead]', auth: 1 }),
+  E('Advanced', 'chat', 'Send a chat message', { u: 'chat <text> [to] [id]', auth: 1 }),
+  E('Advanced', 'theme', 'ASAX Studio theme: get / set', { u: 'theme [get|set <json>]', auth: 1 }),
+  E('Advanced', 'users', 'Staff directory', { u: 'users', auth: 1 }),
+  E('Advanced', 'user add', 'Add a staff member', { u: 'user add <code> <name> <roles> [balance] [pin]', auth: 1 }),
+  E('Advanced', 'user update', 'Update a staff member', { u: 'user update <code> <name> <roles> [status] [pin]', auth: 1 }),
+  E('Advanced', 'acad', 'Academy: progress, save, leaderboard', { u: 'acad [get|save <json>|board]', auth: 1 }),
+  E('Advanced', 'room', 'Rooms: poll, post', { u: 'room [poll [since]|post <kind> <text> [data]]', auth: 1 }),
+  E('Advanced', 'versions', 'App versions: list, status, installed', { u: 'versions [list|status <deviceId>|installed <deviceId> <version> ...]', auth: 1 }),
+  E('Advanced', 'kledger', 'Kian economy ledger', { u: 'kledger [n]', auth: 1 }),
+  E('Advanced', 'kverify', 'Verify Kian ledger integrity', { auth: 1 }),
+  E('Advanced', 'pin', 'Verify or change your PIN', { u: 'pin [verify|change <old> <new>]', auth: 1 }),
+  E('Advanced', 'passkey', 'List / remove passkeys', { u: 'passkey [list|remove <credId>]', auth: 1 }),
   E('Advanced', 'api', 'Call ANY backend action (dropdown of all of them)', { u: 'api [action] [\'{json}\']', auth: 1 }),
   E('Advanced', 'actions', 'Every backend action, grouped by module', { u: 'actions [module|text]' }),
   E('System', 'features', 'What this system can do for you'),
@@ -1426,8 +1621,10 @@ function menu() {
 
 /* ---------- normal command shell ---------- */
 async function run(line) {
-  const parts = (line.match(/'[^']*'|"[^"]*"|\S+/g) || []).map(x => x.replace(/^(['"])(.*)\1$/, '$2'));
+  let parts = (line.match(/'[^']*'|"[^"]*"|\S+/g) || []).map(x => x.replace(/^(['"])(.*)\1$/, '$2'));
   if (!parts.length) return;
+  JSON_OUT = parts.includes('--json');
+  if (JSON_OUT) parts = parts.filter(x => x !== '--json');
   const cmd = parts[0].toLowerCase(), fn = C[cmd];
   if (!fn) { const sg = Object.keys(C).filter(k => k.startsWith(cmd.slice(0, 2))).slice(0, 5); return console.log(red('  ✖ ' + cmd + ': command not found') + (sg.length ? dim('  did you mean: ') + sg.map(cyan).join(dim(', ')) : '') + dim('  (type help)')); }
   if (parts.slice(1).some(x => x === '--help' || x === '-h')) return C.help([[cmd].concat(parts.slice(1).filter(x => x !== '--help' && x !== '-h' && !x.startsWith('-')))[0]]);
