@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
-const VERSION = '2.7.3', BUILD = '2026-12-30';
+const VERSION = '2.7.4', BUILD = '2026-12-30';
 const BACKEND = process.env.ASAX_DB_URL || 'https://script.google.com/macros/s/AKfycbxYUAqclRg8QeqmK1OWlKwoJEbHD-mVjE8y96vsopIU55yJXwHXbrUHfwjGFsuyfny7Zw/exec';
 const DIR = path.join(os.homedir(), '.asax');
 const F = { session: path.join(DIR, 'session.json'), cfg: path.join(DIR, 'config.json'), pf: path.join(DIR, 'portfolio.json'), notes: path.join(DIR, 'notes.txt'), device: path.join(DIR, 'device.json') };
@@ -731,6 +731,12 @@ C.terminal = C.term = C.tm = C.dash = C.dashboard = async () => {
 const ROLE_D = { CEO: 'full control · final approvals · company fund', Admin: 'system administration · security · engine', Manager: 'team oversight · can view everyone\'s pay', HR: 'salaries · first stage of payroll approval', Finance: 'prepare & release payroll · expenses', Accountant: 'prepare & release payroll · expense checks' };
 C.login = async () => {
   console.log('\n  ' + grad('▌ SIGN IN') + dim('  ASAX CLOUD'));
+  const method = await choose('Sign in with?', [
+    { label: 'Normal', value: 'normal', desc: 'staff code + role + PIN' },
+    { label: 'ASAX Account', value: 'account', desc: 'open accounts.asax.co.ke in your browser' }
+  ]);
+  if (!method) throw new Error('cancelled');
+  if (method === 'account') return C.account();
   const code = await ask(cyan('  staff code') + dim(' › '));
   if (!code) throw new Error('cancelled');
   const lk = await api('lookup', { code });
